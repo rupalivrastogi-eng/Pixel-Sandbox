@@ -2,7 +2,6 @@
   "appId": "com.pixelsandbox.game",
   "appName": "Pixel Sandbox",
   "webDir": "dist",
-  "bundledWebRuntime": false,
   "android": {
     "backgroundColor": "#5A9BE0",
     "allowMixedContent": false
