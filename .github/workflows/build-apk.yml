@@ -1,0 +1,89 @@
+name: Build Android APK
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Set up Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Install ImageMagick for launcher icon generation
+        run: sudo apt-get update && sudo apt-get install -y imagemagick
+
+      - name: Install dependencies
+        run: npm install
+
+      - name: Build web app
+        run: npm run build
+
+      - name: Install Capacitor CLI and Android platform
+        run: npm install @capacitor/core @capacitor/cli @capacitor/android
+
+      - name: Add Android project and sync dist
+        run: |
+          if [ ! -d "android" ]; then
+            npx cap add android
+          fi
+          npx cap sync android
+
+      - name: Inject handcrafted Pixel Sandbox launcher icons
+        run: |
+          ICON_SRC="public/pwa-512x512.png"
+          MASK_SRC="public/pwa-maskable-512x512.png"
+          RES="android/app/src/main/res"
+
+          # Standard square & round launcher icons across all Android densities
+          declare -A SIZES=( ["mdpi"]=48 ["hdpi"]=72 ["xhdpi"]=96 ["xxhdpi"]=144 ["xxxhdpi"]=192 )
+          declare -A FG_SIZES=( ["mdpi"]=108 ["hdpi"]=162 ["xhdpi"]=216 ["xxhdpi"]=324 ["xxxhdpi"]=432 )
+
+          for DENSITY in "${!SIZES[@]}"; do
+            S=${SIZES[$DENSITY]}
+            FS=${FG_SIZES[$DENSITY]}
+            DIR="$RES/mipmap-$DENSITY"
+            mkdir -p "$DIR"
+
+            # Square / legacy icon
+            convert "$ICON_SRC" -resize "${S}x${S}" "$DIR/ic_launcher.png"
+
+            # Circular round icon
+            convert "$ICON_SRC" -resize "${S}x${S}" \
+              \( +clone -alpha extract -draw "fill black polygon 0,0 0,$S $S,0 fill white circle $(($S/2)),$(($S/2)) $(($S/2)),0" \) \
+              -alpha off -compose CopyOpacity -composite "$DIR/ic_launcher_round.png"
+
+            # Adaptive foreground icon (safe padded)
+            convert "$MASK_SRC" -resize "${FS}x${FS}" "$DIR/ic_launcher_foreground.png"
+          done
+
+          # Match adaptive icon background color to sunlit sky
+          if [ -f "$RES/values/ic_launcher_background.xml" ]; then
+            sed -i 's/#[0-9A-Fa-f]\{6\}/#5A9BE0/g' "$RES/values/ic_launcher_background.xml"
+          fi
+
+      - name: Build standalone debug APK
+        working-directory: android
+        run: ./gradlew assembleDebug
+
+      - name: Rename and upload PixelSandbox.apk
+        run: cp android/app/build/outputs/apk/debug/app-debug.apk PixelSandbox.apk
+
+      - name: Upload Pixel Sandbox APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: PixelSandbox-APK
+          path: PixelSandbox.apk

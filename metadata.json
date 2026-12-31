@@ -1,0 +1,6 @@
+{
+  "name": "Pixel Sandbox",
+  "description": "A tactile, mobile-optimized 2D physics sandbox where classic blocks become tiny box pixels you can pick up, throw, smash, and rebuild.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

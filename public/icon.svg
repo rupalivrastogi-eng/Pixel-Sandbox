@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#5A9BE0" />
+      <stop offset="100%" stop-color="#9BD0F6" />
+    </linearGradient>
+  </defs>
+  <rect width="128" height="128" rx="26" fill="url(#sky)" />
+  <rect x="12" y="20" width="32" height="10" fill="#fff" opacity="0.6" />
+  <rect x="86" y="24" width="28" height="8" fill="#fff" opacity="0.55" />
+  <rect y="102" width="128" height="7" fill="#64B446" />
+  <rect y="109" width="128" height="19" fill="#7A5031" />
+  <!-- Grass box -->
+  <rect x="18" y="64" width="36" height="36" rx="3" fill="#8B5E3C" stroke="#49311E" stroke-width="3" />
+  <rect x="19.5" y="65.5" width="33" height="11" fill="#64B446" />
+  <rect x="19.5" y="75" width="9" height="4" fill="#64B446" />
+  <rect x="35" y="75" width="8" height="4" fill="#82D15E" />
+  <!-- TNT box -->
+  <rect x="74" y="64" width="36" height="36" rx="3" fill="#D94336" stroke="#5E1812" stroke-width="3" />
+  <rect x="75.5" y="76" width="33" height="12" fill="#F5F0E6" />
+  <rect x="80" y="80" width="5" height="4" fill="#2B110E" />
+  <rect x="89.5" y="80" width="5" height="4" fill="#2B110E" />
+  <rect x="99" y="80" width="5" height="4" fill="#2B110E" />
+  <!-- Diamond box -->
+  <rect x="45" y="24" width="38" height="38" rx="3" fill="#3CD0E8" stroke="#125F73" stroke-width="3" />
+  <rect x="48" y="27" width="15" height="15" fill="#B5F8FF" />
+  <rect x="65" y="44" width="15" height="15" fill="#1C8EA6" />
+  <rect x="51" y="30" width="6" height="6" fill="#fff" />
+</svg>
