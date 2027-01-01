@@ -206,6 +206,10 @@ export function WorldSheet({
               </button>
             </div>
           </div>
+
+          <div className="pt-2 text-center text-xs text-slate-400 tabular-nums">
+            Pixel Sandbox · Version 1.5
+          </div>
         </div>
       </div>
     </div>

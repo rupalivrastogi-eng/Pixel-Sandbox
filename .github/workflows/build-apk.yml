@@ -44,6 +44,23 @@ jobs:
           npx cap add android
           npx cap sync android
 
+      - name: Set Android app version from package.json
+        run: |
+          VERSION=$(node -p "require('./package.json').version")
+          IFS='.' read -r MAJOR MINOR PATCH <<< "$VERSION"
+          MAJOR=${MAJOR:-1}
+          MINOR=${MINOR:-0}
+          PATCH=${PATCH:-0}
+          VERSION_CODE=$((MAJOR * 10000 + MINOR * 100 + PATCH))
+          if [ "$PATCH" -eq 0 ]; then
+            VERSION_NAME="${MAJOR}.${MINOR}"
+          else
+            VERSION_NAME="${MAJOR}.${MINOR}.${PATCH}"
+          fi
+          echo "Setting Android versionCode=$VERSION_CODE versionName=$VERSION_NAME"
+          sed -i "s/versionCode [0-9]\+/versionCode ${VERSION_CODE}/" android/app/build.gradle
+          sed -i "s/versionName \"[^\"]*\"/versionName \"${VERSION_NAME}\"/" android/app/build.gradle
+
       - name: Accept Android SDK licenses
         run: |
           if [ -n "$ANDROID_HOME" ] && [ -x "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" ]; then
