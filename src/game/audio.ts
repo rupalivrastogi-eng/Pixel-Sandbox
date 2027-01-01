@@ -103,12 +103,16 @@ class SoundEngine {
       sand: 460,
       water: 410,
       glass: 720,
+      obsidian: 160,
+      bedrock: 95,
       tnt: 205,
       lava: 115,
       diamond: 880,
+      pickaxe: 540,
+      villager_egg: 520,
     };
     const freq = pitchMap[mat] * (0.92 + Math.random() * 0.16);
-    osc.type = mat === 'glass' || mat === 'diamond' ? 'sine' : 'triangle';
+    osc.type = mat === 'glass' || mat === 'diamond' || mat === 'pickaxe' ? 'sine' : 'triangle';
     osc.frequency.setValueAtTime(freq, now);
     osc.frequency.exponentialRampToValueAtTime(freq * (mat === 'water' ? 1.35 : 0.72), now + 0.055);
     gain.gain.setValueAtTime(0.05, now);
@@ -123,11 +127,11 @@ class SoundEngine {
     const ctx = this.ready();
     if (!ctx) return;
     const nowMs = performance.now();
-    if (nowMs - this.lastImpactAt < 38) return;
+    if (nowMs - this.lastImpactAt < 44) return;
     this.lastImpactAt = nowMs;
 
     const now = ctx.currentTime;
-    const vol = Math.min(0.09, Math.max(0.012, intensity * 0.075));
+    const vol = Math.min(0.09, Math.max(0.012, intensity * 0.072));
 
     if (mat === 'water') {
       const osc = ctx.createOscillator();
@@ -146,7 +150,7 @@ class SoundEngine {
 
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
-    const isHard = mat === 'stone' || mat === 'diamond' || mat === 'glass';
+    const isHard = mat === 'stone' || mat === 'diamond' || mat === 'glass' || mat === 'obsidian' || mat === 'bedrock';
     osc.type = mat === 'diamond' ? 'sine' : isHard ? 'square' : 'triangle';
 
     const base =
@@ -154,22 +158,147 @@ class SoundEngine {
         ? 920
         : mat === 'glass'
           ? 760
-          : mat === 'stone'
-            ? 230
-            : mat === 'wood'
-              ? 195
-              : mat === 'leaves'
-                ? 280
-                : 120;
+          : mat === 'obsidian'
+            ? 145
+            : mat === 'bedrock'
+              ? 110
+              : mat === 'stone'
+                ? 230
+                : mat === 'wood'
+                  ? 195
+                  : mat === 'leaves'
+                    ? 280
+                    : 120;
 
     osc.frequency.setValueAtTime(base * (0.85 + Math.random() * 0.3), now);
     osc.frequency.exponentialRampToValueAtTime(Math.max(45, base * 0.45), now + 0.055);
-    gain.gain.setValueAtTime(vol * (isHard ? 0.5 : 0.8), now);
+    gain.gain.setValueAtTime(vol * (isHard ? 0.48 : 0.78), now);
     gain.gain.exponentialRampToValueAtTime(0.001, now + 0.065);
     osc.connect(gain);
     gain.connect(ctx.destination);
     osc.start(now);
     osc.stop(now + 0.07);
+  }
+
+  playPickaxeHit(hitCount: number, isBedrock = false): void {
+    const ctx = this.ready();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    if (isBedrock) {
+      // High stubborn metallic clink
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(1420, now);
+      osc.frequency.exponentialRampToValueAtTime(980, now + 0.085);
+      gain.gain.setValueAtTime(0.09, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.11);
+    } else {
+      // Rising crisp mining knock (1 -> 2 -> 3!)
+      osc.type = 'square';
+      const pitch = 290 + hitCount * 110;
+      osc.frequency.setValueAtTime(pitch, now);
+      osc.frequency.exponentialRampToValueAtTime(pitch * 0.6, now + 0.065);
+      gain.gain.setValueAtTime(0.075, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
+    }
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.12);
+  }
+
+  playBlockBreak(): void {
+    const ctx = this.ready();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(220, now);
+    osc.frequency.exponentialRampToValueAtTime(75, now + 0.12);
+    gain.gain.setValueAtTime(0.12, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.15);
+    if (this.noiseBuffer) {
+      const src = ctx.createBufferSource();
+      src.buffer = this.noiseBuffer;
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.frequency.setValueAtTime(1100, now);
+      const ng = ctx.createGain();
+      ng.gain.setValueAtTime(0.08, now);
+      ng.gain.exponentialRampToValueAtTime(0.001, now + 0.11);
+      src.connect(filter);
+      filter.connect(ng);
+      ng.connect(ctx.destination);
+      src.start(now);
+      src.stop(now + 0.12);
+    }
+  }
+
+  playEggHatch(): void {
+    const ctx = this.ready();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    // Crisp crack + cheerful pop
+    [520, 680, 920].forEach((f, idx) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      const t = now + idx * 0.045;
+      osc.frequency.setValueAtTime(f, t);
+      osc.frequency.exponentialRampToValueAtTime(f * 1.18, t + 0.08);
+      gain.gain.setValueAtTime(0.075, t);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.1);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(t);
+      osc.stop(t + 0.11);
+    });
+  }
+
+  playVillagerHurt(): void {
+    const ctx = this.ready();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    // Playful nasal "hmm!" hurt pitch drop
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(240, now);
+    osc.frequency.linearRampToValueAtTime(165, now + 0.14);
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(620, now);
+    filter.Q.setValueAtTime(2.5, now);
+    gain.gain.setValueAtTime(0.09, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+    osc.connect(filter);
+    filter.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.17);
+  }
+
+  playVillagerPop(): void {
+    const ctx = this.ready();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(300, now);
+    osc.frequency.exponentialRampToValueAtTime(110, now + 0.19);
+    gain.gain.setValueAtTime(0.11, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.21);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.22);
   }
 
   playShatter(): void {
@@ -214,7 +343,6 @@ class SoundEngine {
     if (!ctx) return;
     const now = ctx.currentTime;
 
-    // Low boom thump
     const osc = ctx.createOscillator();
     const oscGain = ctx.createGain();
     osc.type = 'sawtooth';
@@ -227,7 +355,6 @@ class SoundEngine {
     osc.start(now);
     osc.stop(now + 0.46);
 
-    // Filtered crackle noise burst
     if (this.noiseBuffer) {
       const src = ctx.createBufferSource();
       src.buffer = this.noiseBuffer;

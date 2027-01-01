@@ -9,7 +9,11 @@ export type MaterialId =
   | 'glass'
   | 'tnt'
   | 'lava'
-  | 'diamond';
+  | 'diamond'
+  | 'obsidian'
+  | 'bedrock'
+  | 'pickaxe'
+  | 'villager_egg';
 
 export type ToolId = 'grab' | 'build' | 'blast' | 'erase';
 
@@ -22,7 +26,7 @@ export type PresetId = 'cottage' | 'castle' | 'volcano' | 'pyramid' | 'flat';
 export interface MaterialDef {
   id: MaterialId;
   name: string;
-  sizeScale: number; // Relative to base pixel size (e.g. sand & water slightly tinier)
+  sizeScale: number; // Relative to base pixel size
   mass: number;
   restitution: number; // Bounciness 0..1
   friction: number; // Surface drag 0..1
@@ -34,8 +38,13 @@ export interface MaterialDef {
   explosive?: boolean;
   hot?: boolean;
   flammable?: boolean;
+  static?: boolean; // Immovable (Bedrock)
+  indestructible?: boolean; // Cannot be broken by TNT, lava, or pickaxe
+  blastResist?: number; // 0 = normal, 1 = blast-proof
+  isItem?: boolean; // Non-cube sprite (pickaxe, egg)
+  isPickaxe?: boolean;
+  isEgg?: boolean;
   glowColor?: string;
-  // Swatch & base rendering palette
   base: string;
   top: string;
   shade: string;
@@ -55,17 +64,42 @@ export interface PixelBox {
   half: number;
   angle: number;
   angVel: number;
-  variant: number; // 0..3 subtle texture variation
+  variant: number; // 0..3 subtle variation
   sleepTimer: number;
   sleeping: boolean;
-  // Special states
-  fuse: number; // > 0 when TNT is ignited (seconds remaining)
+  // Damage & special states
+  damage: number; // 0, 1, 2 (at 3 pickaxe hits -> break!)
+  damageFlash: number; // Brief white/red hit feedback timer
+  fuse: number; // > 0 when TNT is ignited
   burn: number; // > 0 when wood/leaves are on fire
   life?: number; // For glass shards / transient debris
   maxLife?: number;
-  grabbedBy: number | null; // Pointer ID currently holding this box
+  grabbedBy: number | null;
   grounded: boolean;
   hitCooldown: number;
+  pickaxeCooldown: number; // Per-box cooldown so pushing pickaxe counts discrete strikes
+}
+
+export interface Villager {
+  id: number;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  w: number;
+  h: number;
+  facing: 1 | -1;
+  hp: number;
+  maxHp: number;
+  hurtTimer: number;
+  walkPhase: number;
+  walkTimer: number;
+  jumpCooldown: number;
+  grounded: boolean;
+  grabbedBy: number | null;
+  burn: number;
+  hitCooldown: number;
+  robeVariant: number; // 0=brown, 1=olive, 2=plum
 }
 
 export interface Particle {
@@ -92,10 +126,11 @@ export interface PointerGrab {
   prevY: number;
   vx: number;
   vy: number;
-  // Velocity history for ultra-satisfying mobile flicks
   samples: Array<{ x: number; y: number; t: number }>;
   grabbedIds: number[];
+  grabbedVillagerIds: number[];
   offsets: Map<number, { ox: number; oy: number }>;
+  villagerOffsets: Map<number, { ox: number; oy: number }>;
   lastSpawnX: number;
   lastSpawnY: number;
   spawnAccum: number;
@@ -105,7 +140,7 @@ export interface PointerGrab {
 
 export interface Cloud {
   x: number;
-  y: number; // Normalized 0..0.42
+  y: number;
   w: number;
   h: number;
   speed: number;
@@ -121,6 +156,7 @@ export interface Star {
 
 export interface HudSnapshot {
   pixelCount: number;
+  villagerCount: number;
   heldCount: number;
   fps: number;
   gravityOn: boolean;
@@ -129,7 +165,14 @@ export interface HudSnapshot {
 
 export interface SavedPixel {
   m: MaterialId;
-  nx: number; // Normalized x (0..1 of world width)
-  ny: number; // Distance above floor in baseSize units
+  nx: number;
+  ny: number;
   v: number;
+}
+
+export interface SavedVillager {
+  nx: number;
+  ny: number;
+  hp: number;
+  r: number;
 }

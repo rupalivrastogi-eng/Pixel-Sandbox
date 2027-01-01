@@ -21,6 +21,7 @@ type GamePhase = 'TITLE' | 'PLAYING';
 
 const INITIAL_HUD: HudSnapshot = {
   pixelCount: 0,
+  villagerCount: 0,
   heldCount: 0,
   fps: 60,
   gravityOn: true,
@@ -147,7 +148,7 @@ export function App() {
       {/* Live full-screen physics canvas */}
       <canvas
         ref={canvasRef}
-        className="block w-full h-full touch-none cursor-grab active:cursor-grabbing"
+        className="block w-full h-full touch-none cursor-grab active:cursor-grabbing pixelated"
         aria-label="Pixel Sandbox game canvas"
       />
 
@@ -170,7 +171,7 @@ export function App() {
                   isDarkSky ? 'text-slate-300' : 'text-slate-600'
                 }`}
               >
-                {hud.pixelCount} boxes
+                {hud.pixelCount} boxes{hud.villagerCount > 0 ? ` · ${hud.villagerCount} villager${hud.villagerCount === 1 ? '' : 's'}` : ''}
               </span>
             )}
           </div>
@@ -233,7 +234,7 @@ export function App() {
               Pixel Sandbox
             </h2>
             <p className="mt-3 text-sm sm:text-base font-medium text-white/95 drop-shadow-[0_2px_6px_rgba(15,23,42,0.45)]">
-              Grab, flick, and stack tiny box pixels. Shatter glass, pour lava, and blast TNT right from your thumb.
+              Grab, flick, and mine tiny pixel blocks. Build with obsidian &amp; bedrock, swing the pickaxe, and hatch villagers.
             </p>
             <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
               <button

@@ -12,14 +12,18 @@ import {
   PointerGrab,
   PresetId,
   SavedPixel,
+  SavedVillager,
   Star,
   TimeOfDay,
   ToolId,
+  Villager,
 } from './types';
 
-const SAVE_KEY = 'pixel_sandbox_world_v1';
-const MAX_PIXELS = 1150;
-const MAX_PARTICLES = 260;
+const SAVE_KEY = 'pixel_sandbox_world_v2';
+const MAX_PIXELS = 680;
+const MAX_VILLAGERS = 24;
+const MAX_PARTICLES = 240;
+const FIXED_DT = 1 / 60;
 
 export class SandboxEngine {
   private canvas: HTMLCanvasElement;
@@ -30,10 +34,11 @@ export class SandboxEngine {
   private height = 1;
   private dpr = 1;
   private floorY = 1;
-  private dockReserve = 128; // Space kept free for the bottom thumb dock
-  private baseSize = 18;
+  private dockReserve = 128;
+  private baseSize = 20;
 
   private boxes: PixelBox[] = [];
+  private villagers: Villager[] = [];
   private particles: Particle[] = [];
   private clouds: Cloud[] = [];
   private stars: Star[] = [];
@@ -51,6 +56,7 @@ export class SandboxEngine {
 
   private rafId: number | null = null;
   private lastFrameTime = 0;
+  private accumulator = 0;
   private elapsedTime = 0;
   private fpsAccum = 0;
   private fpsFrames = 0;
@@ -77,7 +83,6 @@ export class SandboxEngine {
     this.bindEvents();
     this.resize(true);
 
-    // Load saved world if user previously built something, otherwise load charming Cottage preset
     if (!this.tryLoadSave()) {
       this.loadPreset('cottage', false);
     }
@@ -117,15 +122,25 @@ export class SandboxEngine {
   }
 
   setDockReserve(px: number): void {
-    const next = Math.max(96, Math.min(200, px));
+    const next = Math.max(88, Math.min(220, px));
     if (Math.abs(next - this.dockReserve) < 2) return;
+    const oldFloor = this.floorY;
     this.dockReserve = next;
     this.floorY = Math.max(180, this.height - this.dockReserve);
-    // Keep existing pixels above the new floor
+    const delta = this.floorY - oldFloor;
+
     for (const b of this.boxes) {
-      if (b.y + b.half > this.floorY) {
+      if (MATERIALS[b.mat].static) {
+        b.y = Math.min(this.floorY - b.half, b.y + delta);
+      } else if (b.y + b.half > this.floorY) {
         b.y = this.floorY - b.half;
         b.vy = 0;
+      }
+    }
+    for (const v of this.villagers) {
+      if (v.y + v.h * 0.5 > this.floorY) {
+        v.y = this.floorY - v.h * 0.5;
+        v.vy = 0;
       }
     }
   }
@@ -133,11 +148,8 @@ export class SandboxEngine {
   setTool(tool: ToolId): void {
     if (this.tool === tool) return;
     this.tool = tool;
-    // Release any held boxes if leaving grab mode
     if (tool !== 'grab') {
-      this.pointers.forEach((p) => {
-        this.releaseGrab(p, 0, 0);
-      });
+      this.pointers.forEach((p) => this.releaseGrab(p, 0, 0));
     }
   }
 
@@ -155,14 +167,17 @@ export class SandboxEngine {
 
   toggleGravity(): boolean {
     this.gravityOn = !this.gravityOn;
-    // Wake all boxes so floating immediately feels alive!
     for (const b of this.boxes) {
+      if (MATERIALS[b.mat].static) continue;
       b.sleeping = false;
       b.sleepTimer = 0;
       if (!this.gravityOn) {
         b.vy -= 40 + Math.random() * 80;
         b.angVel += (Math.random() - 0.5) * 3;
       }
+    }
+    for (const v of this.villagers) {
+      if (!this.gravityOn) v.vy -= 60;
     }
     this.emitHud();
     return this.gravityOn;
@@ -173,12 +188,12 @@ export class SandboxEngine {
   }
 
   private getBrushRadius(): number {
-    const mult = this.brushSize === 's' ? 1.15 : this.brushSize === 'm' ? 2.15 : 3.45;
+    const mult = this.brushSize === 's' ? 1.15 : this.brushSize === 'm' ? 2.1 : 3.35;
     return this.baseSize * mult;
   }
 
   private getMaxGrabCount(): number {
-    return this.brushSize === 's' ? 1 : this.brushSize === 'm' ? 10 : 28;
+    return this.brushSize === 's' ? 1 : this.brushSize === 'm' ? 8 : 20;
   }
 
   resize(force = false): void {
@@ -200,20 +215,25 @@ export class SandboxEngine {
     this.canvas.style.width = `${w}px`;
     this.canvas.style.height = `${h}px`;
     this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    this.ctx.imageSmoothingEnabled = false;
 
-    // Responsive tiny box pixel size: smaller screens get slightly chunkier thumb-friendly cubes
-    const idealBase = w < 520 ? Math.max(15, Math.min(20, w / 22)) : w < 960 ? 20 : 22;
-    this.baseSize = Math.round(idealBase);
+    // Make baseSize a crisp multiple of 2 so 12x12 pixel art scales super cleanly!
+    const idealBase = w < 520 ? Math.max(18, Math.min(24, w / 18)) : w < 960 ? 22 : 24;
+    this.baseSize = Math.round(idealBase / 2) * 2;
     this.floorY = Math.max(180, this.height - this.dockReserve);
 
-    // Reposition existing boxes proportionally on resize so world stays intact
     if (this.initialized && this.boxes.length > 0 && oldW > 10) {
       const rx = w / oldW;
       for (const b of this.boxes) {
         const distFromFloor = oldFloor - b.y;
         b.x = Math.max(b.half, Math.min(w - b.half, b.x * rx));
         b.y = Math.max(b.half, Math.min(this.floorY - b.half, this.floorY - distFromFloor));
-        b.sleeping = false;
+        if (!MATERIALS[b.mat].static) b.sleeping = false;
+      }
+      for (const v of this.villagers) {
+        const distFromFloor = oldFloor - v.y;
+        v.x = Math.max(v.w * 0.5, Math.min(w - v.w * 0.5, v.x * rx));
+        v.y = Math.max(v.h * 0.5, Math.min(this.floorY - v.h * 0.5, this.floorY - distFromFloor));
       }
     }
     this.initialized = true;
@@ -222,11 +242,12 @@ export class SandboxEngine {
   loadPreset(preset: PresetId, playSound = true): void {
     this.currentPreset = preset;
     this.boxes = [];
+    this.villagers = [];
     this.particles = [];
     this.pointers.clear();
     this.shakeMag = 0;
 
-    const spawns = buildPresetSpawns(preset, this.width, this.floorY, this.baseSize);
+    const { spawns, villagers } = buildPresetSpawns(preset, this.width, this.floorY, this.baseSize);
     for (let i = 0; i < spawns.length && this.boxes.length < MAX_PIXELS; i++) {
       const s = spawns[i];
       const box = this.createBox(s.mat, s.x, s.y);
@@ -234,6 +255,10 @@ export class SandboxEngine {
       box.sleepTimer = 1.0;
       box.grounded = true;
       this.boxes.push(box);
+    }
+
+    for (const vs of villagers) {
+      this.spawnVillager(vs.x, vs.y, vs.robeVariant);
     }
 
     if (playSound) {
@@ -245,13 +270,13 @@ export class SandboxEngine {
   }
 
   clearWorld(): void {
-    // Fun pop burst of remaining pixels into dust!
     const step = Math.max(1, Math.floor(this.boxes.length / 40));
     for (let i = 0; i < this.boxes.length; i += step) {
       const b = this.boxes[i];
       this.spawnParticle(b.x, b.y, MATERIALS[b.mat].base, 1, 70);
     }
     this.boxes = [];
+    this.villagers = [];
     this.pointers.clear();
     this.saveWorld();
     sound.playThrow(0.4);
@@ -259,16 +284,16 @@ export class SandboxEngine {
     this.emitHud();
   }
 
-  dropBoxShower(mat: MaterialId, count = 18): void {
+  dropBoxShower(mat: MaterialId, count = 16): void {
     sound.unlock();
     const startX = this.width * 0.2 + Math.random() * (this.width * 0.6);
     for (let i = 0; i < count && this.boxes.length < MAX_PIXELS; i++) {
       const x = Math.max(24, Math.min(this.width - 24, startX + (Math.random() - 0.5) * this.width * 0.35));
-      const y = -12 - i * 10 - Math.random() * 14;
+      const y = 18 + i * 6;
       const b = this.createBox(mat, x, y);
       b.vx = (Math.random() - 0.5) * 90;
       b.vy = 40 + Math.random() * 80;
-      b.angVel = (Math.random() - 0.5) * 6;
+      b.angVel = (Math.random() - 0.5) * 5;
       this.boxes.push(b);
     }
     sound.playPlace(mat);
@@ -277,7 +302,7 @@ export class SandboxEngine {
 
   private createBox(mat: MaterialId, x: number, y: number): PixelBox {
     const def = MATERIALS[mat];
-    const size = Math.max(8, this.baseSize * def.sizeScale);
+    const size = Math.max(10, Math.round(this.baseSize * def.sizeScale));
     return {
       id: this.nextId++,
       mat,
@@ -291,13 +316,136 @@ export class SandboxEngine {
       angVel: 0,
       variant: Math.floor(Math.random() * 4),
       sleepTimer: 0,
-      sleeping: false,
+      sleeping: def.static ? true : false,
+      damage: 0,
+      damageFlash: 0,
       fuse: 0,
       burn: 0,
       grabbedBy: null,
       grounded: false,
       hitCooldown: 0,
+      pickaxeCooldown: 0,
     };
+  }
+
+  private spawnVillager(x: number, y: number, robeVariant = Math.floor(Math.random() * 3)): Villager | null {
+    if (this.villagers.length >= MAX_VILLAGERS) {
+      this.villagers.shift();
+    }
+    const w = Math.max(16, Math.round(this.baseSize * 0.85));
+    const h = Math.max(30, Math.round(this.baseSize * 1.65));
+    const v: Villager = {
+      id: this.nextId++,
+      x: Math.max(w, Math.min(this.width - w, x)),
+      y: Math.max(h * 0.5, Math.min(this.floorY - h * 0.5, y)),
+      vx: 0,
+      vy: -110,
+      w,
+      h,
+      facing: Math.random() > 0.5 ? 1 : -1,
+      hp: 100,
+      maxHp: 100,
+      hurtTimer: 0,
+      walkPhase: Math.random() * 6,
+      walkTimer: 1 + Math.random() * 2.5,
+      jumpCooldown: 0,
+      grounded: false,
+      grabbedBy: null,
+      burn: 0,
+      hitCooldown: 0,
+      robeVariant,
+    };
+    this.villagers.push(v);
+    return v;
+  }
+
+  private hatchEgg(egg: PixelBox): void {
+    const idx = this.boxes.indexOf(egg);
+    if (idx < 0) return;
+    this.boxes.splice(idx, 1);
+
+    sound.playEggHatch();
+    triggerHaptic([12, 20, 14]);
+    this.spawnParticle(egg.x, egg.y, '#C99C72', 6, 150, 420, 4);
+    this.spawnParticle(egg.x, egg.y, '#573720', 5, 130, 420, 3.5);
+    this.spawnParticle(egg.x, egg.y - 6, '#52E081', 5, 120, -90, 4);
+    this.spawnRing(egg.x, egg.y, egg.size * 1.25, '#FFF6CC');
+    this.spawnVillager(egg.x, egg.y - this.baseSize * 0.45);
+    this.emitHud();
+  }
+
+  private damageVillager(v: Villager, amount: number, kbX = 0, kbY = -180): void {
+    if (v.hitCooldown > 0 || v.hp <= 0) return;
+    v.hp -= amount;
+    v.hurtTimer = 0.24;
+    v.hitCooldown = 0.28;
+    v.vx += kbX;
+    v.vy = Math.min(v.vy, kbY);
+    v.grounded = false;
+
+    this.spawnParticle(v.x, v.y - v.h * 0.1, '#EF4444', 4, 110, 340, 3.6);
+
+    if (v.hp <= 0) {
+      const idx = this.villagers.indexOf(v);
+      if (idx >= 0) this.villagers.splice(idx, 1);
+      sound.playVillagerPop();
+      triggerHaptic([20, 20]);
+      this.spawnParticle(v.x, v.y, '#E2E8F0', 10, 140, -60, 5.5);
+      this.spawnParticle(v.x, v.y, '#22C55E', 4, 130, 240, 4);
+      this.emitHud();
+    } else {
+      sound.playVillagerHurt();
+      triggerHaptic(14);
+    }
+  }
+
+  private strikeWithPickaxe(pickaxe: PixelBox, target: PixelBox): void {
+    if (target.pickaxeCooldown > 0 || target.life !== undefined) return;
+    const def = MATERIALS[target.mat];
+    if (def.isPickaxe) return;
+
+    target.pickaxeCooldown = 0.22;
+    target.damageFlash = 0.11;
+
+    // Bedrock is completely indestructible by Pickaxe!
+    if (def.indestructible) {
+      sound.playPickaxeHit(1, true);
+      triggerHaptic(12);
+      this.spawnParticle(target.x, target.y, '#CBD5E1', 4, 120, 280, 3);
+      // Bounce pickaxe back slightly so user feels the stubbornness!
+      pickaxe.vx = -pickaxe.vx * 0.45 + (pickaxe.x < target.x ? -80 : 80);
+      pickaxe.vy = -pickaxe.vy * 0.45 - 60;
+      return;
+    }
+
+    // Villager egg hatches instantly when struck!
+    if (def.isEgg) {
+      this.hatchEgg(target);
+      return;
+    }
+
+    target.damage += 1;
+    sound.playPickaxeHit(target.damage, false);
+    triggerHaptic(10);
+    this.spawnParticle(target.x, target.y, def.top, 4, 110, 340, 3.6);
+
+    if (target.damage >= 3) {
+      const idx = this.boxes.indexOf(target);
+      if (idx >= 0) {
+        this.boxes.splice(idx, 1);
+        sound.playBlockBreak();
+        triggerHaptic([12, 16]);
+        this.spawnParticle(target.x, target.y, def.base, 8, 165, 420, 4.5);
+        this.spawnParticle(target.x, target.y, def.shade, 4, 140, 420, 3.8);
+        if (target.mat === 'tnt') {
+          this.triggerBlast(target.x, target.y, this.baseSize * 6.0, 1.1);
+        } else if (target.mat === 'glass') {
+          sound.playShatter();
+        }
+        this.saveTimer = 0.8;
+        this.emitHud();
+      }
+    }
   }
 
   private spawnParticle(
@@ -315,7 +463,7 @@ export class SandboxEngine {
       }
       const ang = Math.random() * Math.PI * 2;
       const mag = (0.3 + Math.random() * 0.85) * speed;
-      const maxLife = 0.3 + Math.random() * 0.38;
+      const maxLife = 0.28 + Math.random() * 0.34;
       this.particles.push({
         x,
         y,
@@ -344,8 +492,8 @@ export class SandboxEngine {
       size: radius,
       color,
       alpha: 0.85,
-      life: 0.32,
-      maxLife: 0.32,
+      life: 0.3,
+      maxLife: 0.3,
       gravity: 0,
       rotation: 0,
       angVel: 0,
@@ -355,7 +503,7 @@ export class SandboxEngine {
 
   private saveWorld(): void {
     try {
-      const payload: SavedPixel[] = this.boxes
+      const pixels: SavedPixel[] = this.boxes
         .filter((b) => b.life === undefined)
         .slice(0, MAX_PIXELS)
         .map((b) => ({
@@ -364,9 +512,15 @@ export class SandboxEngine {
           ny: Number(((this.floorY - b.y) / Math.max(1, this.baseSize)).toFixed(2)),
           v: b.variant,
         }));
-      localStorage.setItem(SAVE_KEY, JSON.stringify({ preset: this.currentPreset, pixels: payload }));
+      const villagers: SavedVillager[] = this.villagers.map((v) => ({
+        nx: Number((v.x / Math.max(1, this.width)).toFixed(4)),
+        ny: Number(((this.floorY - v.y) / Math.max(1, this.baseSize)).toFixed(2)),
+        hp: v.hp,
+        r: v.robeVariant,
+      }));
+      localStorage.setItem(SAVE_KEY, JSON.stringify({ preset: this.currentPreset, pixels, villagers }));
     } catch {
-      // Ignore storage quota issues
+      // Ignore quota errors
     }
   }
 
@@ -374,7 +528,11 @@ export class SandboxEngine {
     try {
       const raw = localStorage.getItem(SAVE_KEY);
       if (!raw) return false;
-      const parsed = JSON.parse(raw) as { preset?: PresetId; pixels?: SavedPixel[] };
+      const parsed = JSON.parse(raw) as {
+        preset?: PresetId;
+        pixels?: SavedPixel[];
+        villagers?: SavedVillager[];
+      };
       if (!parsed.pixels || !Array.isArray(parsed.pixels) || parsed.pixels.length < 4) return false;
       this.currentPreset = parsed.preset || 'cottage';
       this.boxes = [];
@@ -388,6 +546,13 @@ export class SandboxEngine {
         b.sleepTimer = 1;
         b.grounded = true;
         this.boxes.push(b);
+      }
+      this.villagers = [];
+      if (Array.isArray(parsed.villagers)) {
+        for (const sv of parsed.villagers.slice(0, MAX_VILLAGERS)) {
+          const v = this.spawnVillager(sv.nx * this.width, this.floorY - sv.ny * this.baseSize, sv.r);
+          if (v) v.hp = sv.hp || 100;
+        }
       }
       return this.boxes.length > 0;
     } catch {
@@ -424,10 +589,7 @@ export class SandboxEngine {
 
   private canvasPos(e: PointerEvent): { x: number; y: number } {
     const rect = this.canvas.getBoundingClientRect();
-    return {
-      x: e.clientX - rect.left,
-      y: e.clientY - rect.top,
-    };
+    return { x: e.clientX - rect.left, y: e.clientY - rect.top };
   }
 
   private handlePointerDown = (e: PointerEvent): void => {
@@ -435,7 +597,7 @@ export class SandboxEngine {
     try {
       this.canvas.setPointerCapture(e.pointerId);
     } catch {
-      // Ignore unsupported capture errors
+      // Ignore capture errors
     }
     sound.unlock();
     const { x, y } = this.canvasPos(e);
@@ -451,7 +613,9 @@ export class SandboxEngine {
       vy: 0,
       samples: [{ x, y, t: now }],
       grabbedIds: [],
+      grabbedVillagerIds: [],
       offsets: new Map(),
+      villagerOffsets: new Map(),
       lastSpawnX: x,
       lastSpawnY: y,
       spawnAccum: 0,
@@ -483,23 +647,26 @@ export class SandboxEngine {
     p.y = y;
 
     p.samples.push({ x, y, t: now });
-    // Keep only recent 95ms of samples for ultra-responsive throw momentum
     while (p.samples.length > 2 && now - p.samples[0].t > 95) {
       p.samples.shift();
     }
     const oldest = p.samples[0];
     const dt = Math.max(0.012, (now - oldest.t) / 1000);
-    p.vx = Math.max(-1850, Math.min(1850, (x - oldest.x) / dt));
-    p.vy = Math.max(-1850, Math.min(1850, (y - oldest.y) / dt));
+    p.vx = Math.max(-1400, Math.min(1400, (x - oldest.x) / dt));
+    p.vy = Math.max(-1400, Math.min(1400, (y - oldest.y) / dt));
 
     if (this.tool === 'grab') {
-      // Allow scooping nearby blocks if hand is empty while dragging
-      if (p.grabbedIds.length === 0) {
+      if (p.grabbedIds.length === 0 && p.grabbedVillagerIds.length === 0) {
         this.tryGrab(p);
       }
     } else if (this.tool === 'build') {
       const dist = Math.hypot(x - p.lastSpawnX, y - p.lastSpawnY);
-      const step = this.material === 'sand' || this.material === 'water' || this.material === 'lava' ? this.baseSize * 0.55 : this.baseSize * 0.85;
+      const isItem = MATERIALS[this.material].isItem;
+      const step = isItem
+        ? this.baseSize * 1.65
+        : this.material === 'sand' || this.material === 'water' || this.material === 'lava'
+          ? this.baseSize * 0.65
+          : this.baseSize * 0.96;
       if (dist >= step) {
         this.buildAt(x, y, false);
         p.lastSpawnX = x;
@@ -518,32 +685,57 @@ export class SandboxEngine {
       const now = performance.now();
       const oldest = p.samples[0];
       const dt = Math.max(0.014, (now - oldest.t) / 1000);
-      // If user paused slightly before releasing, damp throw velocity so gentle drops stay gentle
       const stale = p.samples.length > 0 && now - p.samples[p.samples.length - 1].t > 90;
-      const vx = stale ? 0 : Math.max(-1850, Math.min(1850, (p.x - oldest.x) / dt));
-      const vy = stale ? 0 : Math.max(-1850, Math.min(1850, (p.y - oldest.y) / dt));
+      const vx = stale ? 0 : Math.max(-1400, Math.min(1400, (p.x - oldest.x) / dt));
+      const vy = stale ? 0 : Math.max(-1400, Math.min(1400, (p.y - oldest.y) / dt));
       this.releaseGrab(p, vx, vy);
     }
 
     this.pointers.delete(e.pointerId);
-    this.saveTimer = 0.8; // Auto-save shortly after edits
+    this.saveTimer = 0.8;
   };
 
   private tryGrab(p: PointerGrab): void {
     const radius = this.getBrushRadius();
     const maxCount = this.getMaxGrabCount();
+
+    // First allow grabbing Villagers!
+    for (const v of this.villagers) {
+      if (v.grabbedBy !== null) continue;
+      if (Math.hypot(v.x - p.x, v.y - p.y) <= radius + v.h * 0.35) {
+        v.grabbedBy = p.pointerId;
+        v.grounded = false;
+        p.grabbedVillagerIds.push(v.id);
+        p.villagerOffsets.set(v.id, { ox: (v.x - p.x) * 0.5, oy: (v.y - p.y) * 0.5 });
+      }
+    }
+
+    // Prioritize Pickaxe & Eggs if nearby so grabbing tools feels effortless!
     const candidates: Array<{ b: PixelBox; dist: number }> = [];
+    let touchedBedrock: PixelBox | null = null;
 
     for (let i = 0; i < this.boxes.length; i++) {
       const b = this.boxes[i];
       if (b.grabbedBy !== null || b.life !== undefined) continue;
       const d = Math.hypot(b.x - p.x, b.y - p.y);
       if (d <= radius + b.half) {
-        candidates.push({ b, dist: d });
+        if (MATERIALS[b.mat].static) {
+          touchedBedrock = b;
+          continue; // Bedrock never moves!
+        }
+        candidates.push({ b, dist: MATERIALS[b.mat].isPickaxe ? d * 0.3 : d });
       }
     }
 
-    if (candidates.length === 0) return;
+    if (candidates.length === 0 && p.grabbedVillagerIds.length === 0) {
+      if (touchedBedrock) {
+        touchedBedrock.damageFlash = 0.12;
+        sound.playPickaxeHit(1, true);
+        triggerHaptic(8);
+      }
+      return;
+    }
+
     candidates.sort((a, b) => a.dist - b.dist);
     const chosen = candidates.slice(0, maxCount);
 
@@ -553,81 +745,116 @@ export class SandboxEngine {
       b.sleepTimer = 0;
       p.grabbedIds.push(b.id);
       p.offsets.set(b.id, {
-        ox: (b.x - p.x) * 0.72,
-        oy: (b.y - p.y) * 0.72,
+        ox: (b.x - p.x) * 0.65,
+        oy: (b.y - p.y) * 0.65,
       });
     }
 
-    sound.playPickup(chosen.length);
+    sound.playPickup(chosen.length + p.grabbedVillagerIds.length);
     triggerHaptic(10);
     this.emitHud();
   }
 
   private releaseGrab(p: PointerGrab, throwVx: number, throwVy: number): void {
-    if (p.grabbedIds.length === 0) return;
     const speed = Math.hypot(throwVx, throwVy);
-    const boost = speed > 220 ? 1.18 : 1.0;
+    const boost = speed > 220 ? 1.12 : 1.0;
 
-    for (let i = 0; i < this.boxes.length; i++) {
-      const b = this.boxes[i];
+    for (const b of this.boxes) {
       if (b.grabbedBy === p.pointerId) {
         b.grabbedBy = null;
         b.sleeping = false;
         b.sleepTimer = 0;
-        const spread = p.grabbedIds.length > 1 ? 0.08 : 0;
+        const spread = p.grabbedIds.length > 1 ? 0.06 : 0;
         b.vx = throwVx * boost + (Math.random() - 0.5) * speed * spread;
         b.vy = throwVy * boost + (Math.random() - 0.5) * speed * spread;
-        b.angVel = (throwVx * 0.008) + (Math.random() - 0.5) * 4;
+        b.angVel = throwVx * 0.006 + (Math.random() - 0.5) * 3.5;
       }
     }
 
-    if (speed > 320) {
-      sound.playThrow(Math.min(1, speed / 1200));
+    for (const v of this.villagers) {
+      if (v.grabbedBy === p.pointerId) {
+        v.grabbedBy = null;
+        v.vx = throwVx * boost;
+        v.vy = throwVy * boost;
+      }
+    }
+
+    if (speed > 320 && (p.grabbedIds.length > 0 || p.grabbedVillagerIds.length > 0)) {
+      sound.playThrow(Math.min(1, speed / 1100));
       triggerHaptic(14);
     }
 
     p.grabbedIds = [];
+    p.grabbedVillagerIds = [];
     p.offsets.clear();
+    p.villagerOffsets.clear();
     this.emitHud();
   }
 
   private buildAt(x: number, y: number, playAudio: boolean): void {
     if (y >= this.floorY - 4) return;
     const mat = this.material;
+    const def = MATERIALS[mat];
     const isSpray = mat === 'sand' || mat === 'water' || mat === 'lava';
-    const count =
-      this.brushSize === 's' ? (isSpray ? 2 : 1) : this.brushSize === 'm' ? (isSpray ? 4 : 2) : isSpray ? 7 : 4;
-    const spread = this.brushSize === 's' ? this.baseSize * 0.2 : this.baseSize * 1.15;
+    const isItem = Boolean(def.isItem);
+    const isStatic = Boolean(def.static);
 
+    // Bedrock & items snap cleanly and spawn 1 at a time (or crisp line when dragging)
+    const count = isItem || isStatic
+      ? 1
+      : this.brushSize === 's'
+        ? isSpray
+          ? 2
+          : 1
+        : this.brushSize === 'm'
+          ? isSpray
+            ? 3
+            : 2
+          : isSpray
+            ? 5
+            : 3;
+
+    const spread = isItem || isStatic || this.brushSize === 's' ? 0 : this.baseSize * 1.05;
     let spawned = 0;
+
     for (let i = 0; i < count; i++) {
       if (this.boxes.length >= MAX_PIXELS) {
-        // Evict oldest glass shard or water droplet first if full
-        const idx = this.boxes.findIndex((b) => b.life !== undefined);
+        const idx = this.boxes.findIndex((b) => b.life !== undefined || b.mat === 'water');
         if (idx >= 0) this.boxes.splice(idx, 1);
         else break;
       }
-      const ox = (Math.random() - 0.5) * spread * 2;
-      const oy = (Math.random() - 0.5) * spread * 1.6;
-      const bx = Math.max(10, Math.min(this.width - 10, x + ox));
-      const by = Math.max(10, Math.min(this.floorY - this.baseSize * 0.5, y + oy));
 
-      // Avoid stacking dead-on top of identical pixel center
-      if (!isSpray && this.boxes.some((o) => Math.abs(o.x - bx) < o.half * 0.9 && Math.abs(o.y - by) < o.half * 0.9)) {
+      let bx = x + (Math.random() - 0.5) * spread * 2;
+      let by = y + (Math.random() - 0.5) * spread * 1.4;
+
+      // Grid-snap static Bedrock cleanly so building bridges/platforms feels crisp & exact!
+      if (isStatic) {
+        bx = Math.round(bx / this.baseSize) * this.baseSize;
+        by = Math.round((this.floorY - this.baseSize * 0.5 - by) / this.baseSize) * this.baseSize;
+        by = this.floorY - this.baseSize * 0.5 - by;
+      }
+
+      bx = Math.max(this.baseSize * 0.5, Math.min(this.width - this.baseSize * 0.5, bx));
+      by = Math.max(this.baseSize * 0.5, Math.min(this.floorY - this.baseSize * 0.5, by));
+
+      // Strict anti-overlap spawn check prevents physics pile explosions!
+      const minGap = isSpray ? this.baseSize * 0.55 : this.baseSize * 0.86;
+      if (this.boxes.some((o) => Math.abs(o.x - bx) < minGap && Math.abs(o.y - by) < minGap)) {
         continue;
       }
+
       const b = this.createBox(mat, bx, by);
-      b.vx = (Math.random() - 0.5) * (isSpray ? 60 : 18);
-      b.vy = Math.random() * 20;
+      if (isSpray) {
+        b.vx = (Math.random() - 0.5) * 45;
+        b.vy = Math.random() * 15;
+      }
       this.boxes.push(b);
       spawned++;
     }
 
     if (spawned > 0) {
-      this.spawnParticle(x, y, MATERIALS[mat].top, 2, 55, 160, 3.5);
-      if (playAudio || Math.random() < 0.45) {
-        sound.playPlace(mat);
-      }
+      this.spawnParticle(x, y, def.top, 2, 55, 160, 3.2);
+      if (playAudio || Math.random() < 0.45) sound.playPlace(mat);
       this.saveTimer = 0.8;
       this.emitHud();
     }
@@ -644,6 +871,14 @@ export class SandboxEngine {
         removed++;
       }
     }
+    for (let i = this.villagers.length - 1; i >= 0; i--) {
+      const v = this.villagers[i];
+      if (Math.hypot(v.x - x, v.y - y) <= r + v.h * 0.35) {
+        this.spawnParticle(v.x, v.y, '#CBD5E1', 5, 90, -60, 4);
+        this.villagers.splice(i, 1);
+        removed++;
+      }
+    }
     if (removed > 0) {
       sound.playImpact('leaves', 0.45);
       this.saveTimer = 0.8;
@@ -654,25 +889,32 @@ export class SandboxEngine {
   private triggerBlast(x: number, y: number, radius: number, power = 1.0): void {
     sound.playExplosion(power);
     triggerHaptic([24, 30, 45]);
-    this.shakeMag = Math.max(this.shakeMag, 10 * power);
+    this.shakeMag = Math.max(this.shakeMag, 9 * power);
 
-    this.spawnRing(x, y, radius * 0.95, '#FFF3B0');
-    this.spawnRing(x, y, radius * 0.65, '#FF9F1C');
-    this.spawnParticle(x, y, '#FF7B29', 16, 260 * power, 180, 6.5);
-    this.spawnParticle(x, y, '#FFD166', 10, 210 * power, 120, 5);
-    this.spawnParticle(x, y, '#545B66', 10, 140 * power, -90, 8);
+    this.spawnRing(x, y, radius * 0.9, '#FFF3B0');
+    this.spawnRing(x, y, radius * 0.6, '#FF9F1C');
+    this.spawnParticle(x, y, '#FF7B29', 14, 240 * power, 180, 6);
+    this.spawnParticle(x, y, '#FFD166', 9, 190 * power, 120, 4.8);
+    this.spawnParticle(x, y, '#545B66', 9, 130 * power, -90, 7.5);
 
     const toShatter: PixelBox[] = [];
+    const toHatch: PixelBox[] = [];
 
     for (let i = 0; i < this.boxes.length; i++) {
       const b = this.boxes[i];
+      const def = MATERIALS[b.mat];
+      if (def.static || def.indestructible) continue; // Bedrock stays completely unmoved & intact!
+
       const dx = b.x - x;
       const dy = b.y - y;
       const dist = Math.hypot(dx, dy);
       if (dist > radius || dist < 0.001) continue;
 
-      const falloff = 1 - dist / radius;
-      const force = (760 * power * falloff) / Math.sqrt(MATERIALS[b.mat].mass);
+      const resist = def.blastResist ?? 0;
+      const falloff = (1 - dist / radius) * (1 - resist * 0.88);
+      if (falloff <= 0.04) continue;
+
+      const force = (620 * power * falloff) / Math.sqrt(def.mass);
       const nx = dx / dist;
       const ny = dy / dist;
 
@@ -680,21 +922,34 @@ export class SandboxEngine {
       b.sleepTimer = 0;
       b.grabbedBy = null;
       b.vx += nx * force;
-      b.vy += ny * force - 220 * falloff * power;
-      b.angVel += (Math.random() - 0.5) * 18 * falloff;
+      b.vy += ny * force - 180 * falloff * power;
+      b.angVel += (Math.random() - 0.5) * 14 * falloff;
 
       if (b.mat === 'tnt' && b.fuse <= 0 && dist < radius * 0.85) {
         b.fuse = 0.25 + Math.random() * 0.35;
+      } else if (def.isEgg && falloff > 0.2) {
+        toHatch.push(b);
       } else if (b.mat === 'glass' && falloff > 0.35 && b.life === undefined) {
         toShatter.push(b);
-      } else if (MATERIALS[b.mat].flammable && falloff > 0.55) {
+      } else if (def.flammable && falloff > 0.55) {
         b.burn = Math.max(b.burn, 2.2);
       }
     }
 
-    for (const g of toShatter) {
-      this.shatterGlass(g);
+    // Blast damage to villagers!
+    for (let i = this.villagers.length - 1; i >= 0; i--) {
+      const v = this.villagers[i];
+      const dx = v.x - x;
+      const dy = v.y - y;
+      const dist = Math.hypot(dx, dy);
+      if (dist <= radius * 1.15 && dist > 0.001) {
+        const falloff = 1 - dist / (radius * 1.15);
+        this.damageVillager(v, Math.round(65 * falloff * power), (dx / dist) * 420 * falloff, -300 * falloff);
+      }
     }
+
+    for (const g of toShatter) this.shatterGlass(g);
+    for (const e of toHatch) this.hatchEgg(e);
     this.saveTimer = 1.0;
   }
 
@@ -707,15 +962,14 @@ export class SandboxEngine {
     triggerHaptic(12);
     this.spawnParticle(box.x, box.y, '#E3F9FF', 6, 170, 520, 3.8);
 
-    // Spawn 3 tiny falling shard boxes
-    for (let k = 0; k < 3 && this.boxes.length < MAX_PIXELS; k++) {
-      const shard = this.createBox('glass', box.x + (k - 1) * 4, box.y + (Math.random() - 0.5) * 5);
-      shard.size = Math.max(5, this.baseSize * 0.44);
+    for (let k = 0; k < 2 && this.boxes.length < MAX_PIXELS; k++) {
+      const shard = this.createBox('glass', box.x + (k === 0 ? -4 : 4), box.y);
+      shard.size = Math.max(6, Math.round(this.baseSize * 0.44));
       shard.half = shard.size * 0.5;
-      shard.vx = box.vx * 0.65 + (Math.random() - 0.5) * 200;
-      shard.vy = box.vy * 0.65 - 60 - Math.random() * 110;
-      shard.angVel = (Math.random() - 0.5) * 18;
-      shard.life = 1.5 + Math.random() * 0.8;
+      shard.vx = box.vx * 0.55 + (Math.random() - 0.5) * 160;
+      shard.vy = box.vy * 0.55 - 50 - Math.random() * 80;
+      shard.angVel = (Math.random() - 0.5) * 14;
+      shard.life = 1.2 + Math.random() * 0.6;
       shard.maxLife = shard.life;
       this.boxes.push(shard);
     }
@@ -724,9 +978,8 @@ export class SandboxEngine {
   private start(): void {
     this.lastFrameTime = performance.now();
     const loop = (now: number) => {
-      const rawDt = (now - this.lastFrameTime) / 1000;
+      const rawDt = Math.min(0.05, Math.max(0.001, (now - this.lastFrameTime) / 1000));
       this.lastFrameTime = now;
-      const dt = Math.min(0.033, Math.max(0.004, rawDt));
 
       this.fpsAccum += rawDt;
       this.fpsFrames++;
@@ -737,7 +990,11 @@ export class SandboxEngine {
       }
 
       if (!this.paused) {
-        this.update(dt);
+        this.accumulator = Math.min(this.accumulator + rawDt, FIXED_DT * 2);
+        while (this.accumulator >= FIXED_DT) {
+          this.stepPhysics(FIXED_DT);
+          this.accumulator -= FIXED_DT;
+        }
       }
       this.draw();
 
@@ -746,20 +1003,17 @@ export class SandboxEngine {
     this.rafId = requestAnimationFrame(loop);
   }
 
-  private update(dt: number): void {
+  private stepPhysics(dt: number): void {
     this.elapsedTime += dt;
 
-    // Drift clouds gently
-    for (let i = 0; i < this.clouds.length; i++) {
-      const c = this.clouds[i];
+    for (const c of this.clouds) {
       c.x += c.speed * dt;
       if (c.x > 1.15) c.x = -0.15;
     }
 
-    // Subtle ambient leaf particles in daytime cottage/castle/volcano
     this.ambientLeafTimer -= dt;
     if (this.ambientLeafTimer <= 0 && this.boxes.length > 0) {
-      this.ambientLeafTimer = 0.7 + Math.random() * 0.9;
+      this.ambientLeafTimer = 0.8 + Math.random() * 0.9;
       const leaf = this.boxes.find((b) => b.mat === 'leaves');
       if (leaf) {
         this.spawnParticle(
@@ -774,7 +1028,6 @@ export class SandboxEngine {
       }
     }
 
-    // Update screen shake
     if (this.shakeMag > 0.2) {
       this.shakeX = (Math.random() - 0.5) * 2 * this.shakeMag;
       this.shakeY = (Math.random() - 0.5) * 2 * this.shakeMag;
@@ -785,19 +1038,20 @@ export class SandboxEngine {
       this.shakeY = 0;
     }
 
-    // Periodic autosave after edits
     if (this.saveTimer > 0) {
       this.saveTimer -= dt;
       if (this.saveTimer <= 0) this.saveWorld();
     }
 
-    // 1. Update special states (TNT fuses, burning wood, transient shards)
+    // 1. Special states & timers
     const exploding: PixelBox[] = [];
     const burningOut: number[] = [];
 
     for (let i = this.boxes.length - 1; i >= 0; i--) {
       const b = this.boxes[i];
       if (b.hitCooldown > 0) b.hitCooldown -= dt;
+      if (b.pickaxeCooldown > 0) b.pickaxeCooldown -= dt;
+      if (b.damageFlash > 0) b.damageFlash -= dt;
 
       if (b.life !== undefined) {
         b.life -= dt;
@@ -810,39 +1064,34 @@ export class SandboxEngine {
       if (b.fuse > 0) {
         b.fuse -= dt;
         b.sleeping = false;
-        if (Math.random() < 0.35) {
-          this.spawnParticle(b.x, b.y - b.half, '#FFD166', 1, 60, -80, 3.2);
+        if (Math.random() < 0.32) {
+          this.spawnParticle(b.x, b.y - b.half, '#FFD166', 1, 55, -80, 3);
         }
         if (performance.now() - this.lastTickAt > 140) {
           sound.playTick();
           this.lastTickAt = performance.now();
         }
-        if (b.fuse <= 0) {
-          exploding.push(b);
-        }
+        if (b.fuse <= 0) exploding.push(b);
       }
 
       if (b.burn > 0) {
         b.burn -= dt;
         b.sleeping = false;
-        if (Math.random() < 0.25) {
-          this.spawnParticle(b.x + (Math.random() - 0.5) * b.size, b.y - b.half, '#FF9F1C', 1, 45, -110, 3.5);
+        if (Math.random() < 0.22) {
+          this.spawnParticle(b.x + (Math.random() - 0.5) * b.size, b.y - b.half, '#FF9F1C', 1, 45, -110, 3.2);
         }
-        if (b.burn <= 0) {
-          burningOut.push(i);
-        }
+        if (b.burn <= 0) burningOut.push(i);
       }
 
-      // Gentle ambient lava ember sparkles
       if (b.mat === 'lava' && Math.random() < 0.015) {
-        this.spawnParticle(b.x + (Math.random() - 0.5) * b.size, b.y - b.half, '#FFD23F', 1, 35, -90, 2.8);
+        this.spawnParticle(b.x + (Math.random() - 0.5) * b.size, b.y - b.half, '#FFE24F', 1, 35, -90, 2.8);
       }
     }
 
     for (const idx of burningOut) {
       const b = this.boxes[idx];
       if (b) {
-        this.spawnParticle(b.x, b.y, '#4A4E57', 4, 65, -75, 5);
+        this.spawnParticle(b.x, b.y, '#4A4E57', 4, 60, -75, 4.8);
         this.boxes.splice(idx, 1);
       }
     }
@@ -851,12 +1100,12 @@ export class SandboxEngine {
       const idx = this.boxes.indexOf(tnt);
       if (idx >= 0) {
         this.boxes.splice(idx, 1);
-        this.triggerBlast(tnt.x, tnt.y, this.baseSize * 6.8, 1.15);
+        this.triggerBlast(tnt.x, tnt.y, this.baseSize * 6.5, 1.1);
       }
     }
 
-    // 2. Apply gravity, pointer spring forces, and integrate
-    const gravity = this.gravityOn ? 1180 : 0;
+    // 2. Integrate non-static box motion
+    const gravity = this.gravityOn ? 1120 : 0;
     const minX = 0;
     const maxX = this.width;
     const floor = this.floorY;
@@ -864,21 +1113,29 @@ export class SandboxEngine {
     for (let i = 0; i < this.boxes.length; i++) {
       const b = this.boxes[i];
       const def = MATERIALS[b.mat];
+      if (def.static) {
+        b.vx = 0;
+        b.vy = 0;
+        b.angVel = 0;
+        b.angle = 0;
+        b.sleeping = true;
+        b.grounded = true;
+        continue;
+      }
 
       if (b.grabbedBy !== null) {
         const ptr = this.pointers.get(b.grabbedBy);
         if (ptr) {
           const off = ptr.offsets.get(b.id) || { ox: 0, oy: 0 };
-          const targetX = ptr.x + off.ox;
-          const targetY = Math.min(floor - b.half, ptr.y + off.oy);
+          const targetX = Math.max(b.half, Math.min(maxX - b.half, ptr.x + off.ox));
+          const targetY = Math.max(b.half, Math.min(floor - b.half, ptr.y + off.oy));
           const dx = targetX - b.x;
           const dy = targetY - b.y;
-          // Snappy spring follow with damping
-          b.vx = dx * 22;
-          b.vy = dy * 22;
+          b.vx = Math.max(-950, Math.min(950, dx * 20));
+          b.vy = Math.max(-950, Math.min(950, dy * 20));
           b.x += b.vx * dt;
           b.y += b.vy * dt;
-          b.angle *= 0.85;
+          b.angle *= 0.84;
           b.angVel = 0;
           b.sleeping = false;
           b.grounded = false;
@@ -895,70 +1152,34 @@ export class SandboxEngine {
       b.vx *= damp;
       b.vy *= damp;
 
-      // Clamp max velocity so boxes never tunnel out of mobile screens
-      const maxV = 1550;
-      if (b.vx > maxV) b.vx = maxV;
-      else if (b.vx < -maxV) b.vx = -maxV;
-      if (b.vy > maxV) b.vy = maxV;
-      else if (b.vy < -maxV) b.vy = -maxV;
+      // Safe velocity clamp prevents tunneling on mobile
+      const maxV = 1150;
+      b.vx = Math.max(-maxV, Math.min(maxV, b.vx));
+      b.vy = Math.max(-maxV, Math.min(maxV, b.vy));
 
       b.x += b.vx * dt;
       b.y += b.vy * dt;
       b.angle += b.angVel * dt;
-      b.angVel *= Math.pow(0.88, dt * 60);
+      b.angVel *= Math.pow(0.86, dt * 60);
       b.grounded = false;
 
-      // World boundaries (walls, ceiling, floor)
-      if (b.x - b.half < minX) {
-        b.x = minX + b.half;
-        if (b.vx < -140) sound.playImpact(b.mat, Math.min(1, Math.abs(b.vx) / 700));
-        b.vx = -b.vx * Math.max(0.25, def.restitution);
-      } else if (b.x + b.half > maxX) {
-        b.x = maxX - b.half;
-        if (b.vx > 140) sound.playImpact(b.mat, Math.min(1, Math.abs(b.vx) / 700));
-        b.vx = -b.vx * Math.max(0.25, def.restitution);
-      }
-
-      if (b.y - b.half < 0) {
-        b.y = b.half;
-        b.vy = Math.abs(b.vy) * 0.4;
-      }
-
-      if (b.y + b.half >= floor) {
-        const impactVy = b.vy;
-        b.y = floor - b.half;
-        b.grounded = true;
-
-        if (impactVy > 200) {
-          this.handleHardImpact(b, impactVy);
-        }
-
-        if (Math.abs(impactVy) > 70) {
-          b.vy = -impactVy * def.restitution;
-        } else {
-          b.vy = 0;
-        }
-        b.vx *= Math.max(0, 1 - def.friction * dt * 10);
-
-        // Gently settle tiny cubes upright on the floor
-        const nearest = Math.round(b.angle / (Math.PI * 0.5)) * (Math.PI * 0.5);
-        b.angle += (nearest - b.angle) * Math.min(1, dt * 14);
-        b.angVel *= 0.6;
-      }
+      this.clampBoxToArena(b, def.friction, def.restitution, dt, true);
     }
 
-    // 3. Spatial hash grid collisions (2 solver iterations for rock-solid stacks)
-    const cellSize = Math.max(16, this.baseSize * 1.15);
+    // 3. Stabilized 3-iteration spatial hash collision solver (eliminates high-density glitching!)
+    const cellSize = Math.max(20, this.baseSize * 1.3);
     const shatteredInPass = new Set<PixelBox>();
+    const hatchedInPass = new Set<PixelBox>();
     const lavaReactions: Array<{ lava: PixelBox; other: PixelBox }> = [];
+    const pickaxeStrikes: Array<{ pick: PixelBox; target: PixelBox }> = [];
 
-    for (let iter = 0; iter < 2; iter++) {
+    for (let iter = 0; iter < 3; iter++) {
       this.grid.clear();
       for (let i = 0; i < this.boxes.length; i++) {
         const b = this.boxes[i];
         const cx = Math.floor(b.x / cellSize);
         const cy = Math.floor(b.y / cellSize);
-        const key = ((cx + 256) << 10) | (cy + 256);
+        const key = (cx + 512) * 2048 + (cy + 512);
         let bucket = this.grid.get(key);
         if (!bucket) {
           bucket = [];
@@ -974,7 +1195,7 @@ export class SandboxEngine {
 
         for (let oy = -1; oy <= 1; oy++) {
           for (let ox = -1; ox <= 1; ox++) {
-            const key = ((cx + ox + 256) << 10) | (cy + oy + 256);
+            const key = (cx + ox + 512) * 2048 + (cy + oy + 512);
             const bucket = this.grid.get(key);
             if (!bucket) continue;
 
@@ -986,141 +1207,190 @@ export class SandboxEngine {
 
               const dx = b.x - a.x;
               const dy = b.y - a.y;
-              const minDistX = a.half + b.half;
-              const minDistY = a.half + b.half;
-
-              const overlapX = minDistX - Math.abs(dx);
+              const minDist = a.half + b.half;
+              const overlapX = minDist - Math.abs(dx);
               if (overlapX <= 0) continue;
-              const overlapY = minDistY - Math.abs(dy);
+              const overlapY = minDist - Math.abs(dy);
               if (overlapY <= 0) continue;
 
-              // Wake neighbor if hit hard enough
+              const defA = MATERIALS[a.mat];
+              const defB = MATERIALS[b.mat];
               const relVx = b.vx - a.vx;
               const relVy = b.vy - a.vy;
               const relSpeed = Math.hypot(relVx, relVy);
-              if (relSpeed > 32) {
-                a.sleeping = false;
-                b.sleeping = false;
-                a.sleepTimer = 0;
-                b.sleepTimer = 0;
+
+              if (relSpeed > 36) {
+                if (!defA.static) {
+                  a.sleeping = false;
+                  a.sleepTimer = 0;
+                }
+                if (!defB.static) {
+                  b.sleeping = false;
+                  b.sleepTimer = 0;
+                }
               }
 
-              // Track material reactions on first iteration only
+              // Material & tool interactions on first iteration only
               if (iter === 0) {
+                // Pickaxe hit! (works when held & pushed OR thrown!)
+                if (defA.isPickaxe || defB.isPickaxe) {
+                  const pick = defA.isPickaxe ? a : b;
+                  const target = defA.isPickaxe ? b : a;
+                  const pushed = pick.grabbedBy !== null || relSpeed > 135;
+                  if (pushed && !MATERIALS[target.mat].isPickaxe) {
+                    pickaxeStrikes.push({ pick, target });
+                  }
+                }
+
+                // Lava reactions (Water + Lava -> Obsidian!)
                 if (a.mat === 'lava' || b.mat === 'lava') {
                   const lava = a.mat === 'lava' ? a : b;
                   const other = a.mat === 'lava' ? b : a;
                   if (other.mat === 'water' || other.mat === 'tnt' || MATERIALS[other.mat].flammable) {
                     lavaReactions.push({ lava, other });
+                  } else if (MATERIALS[other.mat].isEgg) {
+                    hatchedInPass.add(other);
                   }
                 }
-                if (relSpeed > 490) {
+
+                // Fragile shattering / egg hatching on hard collision
+                if (relSpeed > 420) {
                   if (a.mat === 'glass' && a.life === undefined) shatteredInPass.add(a);
                   if (b.mat === 'glass' && b.life === undefined) shatteredInPass.add(b);
-                  if (a.mat === 'tnt' && a.fuse <= 0) a.fuse = 0.7;
-                  if (b.mat === 'tnt' && b.fuse <= 0) b.fuse = 0.7;
+                  if (defA.isEgg) hatchedInPass.add(a);
+                  if (defB.isEgg) hatchedInPass.add(b);
+                  if (a.mat === 'tnt' && a.fuse <= 0) a.fuse = 0.65;
+                  if (b.mat === 'tnt' && b.fuse <= 0) b.fuse = 0.65;
                 }
               }
 
-              const defA = MATERIALS[a.mat];
-              const defB = MATERIALS[b.mat];
-              const invMassA = a.grabbedBy !== null ? 0.05 : 1 / defA.mass;
-              const invMassB = b.grabbedBy !== null ? 0.05 : 1 / defB.mass;
+              const invMassA = defA.static ? 0 : a.grabbedBy !== null ? 0.08 : 1 / defA.mass;
+              const invMassB = defB.static ? 0 : b.grabbedBy !== null ? 0.08 : 1 / defB.mass;
               const invSum = invMassA + invMassB;
+              if (invSum <= 0) continue;
 
-              // Fluid/granular lateral slip makes sand & water pour smoothly!
               const isFluidPair = defA.fluid || defB.fluid;
+              // Baumgarte slop + fractional push stops tall dense piles from exploding/jittering!
+              const slop = 0.25;
+              const percent = 0.62;
 
               if (overlapX < overlapY) {
                 const sign = dx < 0 ? -1 : 1;
-                const push = overlapX / invSum;
+                const push = (Math.max(0, overlapX - slop) * percent) / invSum;
                 a.x -= sign * push * invMassA;
                 b.x += sign * push * invMassB;
 
                 const vn = relVx * sign;
                 if (vn < 0) {
-                  const e = Math.min(defA.restitution, defB.restitution);
+                  const e = Math.abs(vn) < 55 ? 0 : Math.min(defA.restitution, defB.restitution);
                   const imp = (-(1 + e) * vn) / invSum;
                   a.vx -= sign * imp * invMassA;
                   b.vx += sign * imp * invMassB;
                 }
               } else {
                 const sign = dy < 0 ? -1 : 1;
-                const push = overlapY / invSum;
+                const push = (Math.max(0, overlapY - slop) * percent) / invSum;
                 a.y -= sign * push * invMassA;
                 b.y += sign * push * invMassB;
 
-                // Track resting support
                 if (sign > 0) a.grounded = true;
                 else b.grounded = true;
 
                 const vn = relVy * sign;
                 if (vn < 0) {
-                  const e = Math.min(defA.restitution, defB.restitution);
+                  const e = Math.abs(vn) < 55 ? 0 : Math.min(defA.restitution, defB.restitution);
                   const imp = (-(1 + e) * vn) / invSum;
                   a.vy -= sign * imp * invMassA;
                   b.vy += sign * imp * invMassB;
 
                   if (iter === 0 && Math.abs(vn) > 220) {
                     const top = sign < 0 ? a : b;
-                    if (top.hitCooldown <= 0) {
+                    if (top.hitCooldown <= 0 && !MATERIALS[top.mat].static) {
                       sound.playImpact(top.mat, Math.min(1, Math.abs(vn) / 680));
-                      top.hitCooldown = 0.08;
+                      top.hitCooldown = 0.09;
                     }
                   }
                 }
 
-                // Friction or fluid spreading
                 const fric = (defA.friction + defB.friction) * 0.5;
                 if (isFluidPair) {
-                  const spread = (Math.random() - 0.5) * 45 + (a.x < b.x ? -18 : 18);
-                  a.vx += spread * dt;
-                  b.vx -= spread * dt;
-                  // Gentle buoyancy lift for wood/leaves in water
-                  if (a.mat === 'water' && (b.mat === 'wood' || b.mat === 'leaves')) {
-                    b.vy -= 180 * dt;
-                  } else if (b.mat === 'water' && (a.mat === 'wood' || a.mat === 'leaves')) {
-                    a.vy -= 180 * dt;
-                  }
+                  const spread = (Math.random() - 0.5) * 40 + (a.x < b.x ? -16 : 16);
+                  if (invMassA > 0) a.vx += spread * dt;
+                  if (invMassB > 0) b.vx -= spread * dt;
+                  if (a.mat === 'water' && (b.mat === 'wood' || b.mat === 'leaves')) b.vy -= 170 * dt;
+                  else if (b.mat === 'water' && (a.mat === 'wood' || a.mat === 'leaves')) a.vy -= 170 * dt;
                 } else if (defA.granular && defB.granular && Math.abs(a.x - b.x) < a.size * 0.3) {
-                  const slip = (Math.random() > 0.5 ? 1 : -1) * 55 * dt;
-                  a.vx += slip;
-                  b.vx -= slip;
+                  const slip = (Math.random() > 0.5 ? 1 : -1) * 48 * dt;
+                  if (invMassA > 0) a.vx += slip;
+                  if (invMassB > 0) b.vx -= slip;
                 } else {
                   const dvx = b.vx - a.vx;
-                  const fImp = (dvx * fric * 0.35) / invSum;
+                  const fImp = (dvx * fric * 0.42) / invSum;
                   a.vx += fImp * invMassA;
                   b.vx -= fImp * invMassB;
                 }
 
-                // Upright alignment when stacked calmly
-                if (iter === 1 && Math.abs(a.vy) < 40 && Math.abs(b.vy) < 40) {
-                  const na = Math.round(a.angle / (Math.PI * 0.5)) * (Math.PI * 0.5);
-                  a.angle += (na - a.angle) * 0.25;
-                  const nb = Math.round(b.angle / (Math.PI * 0.5)) * (Math.PI * 0.5);
-                  b.angle += (nb - b.angle) * 0.25;
+                if (iter === 2 && Math.abs(a.vy) < 42 && Math.abs(b.vy) < 42) {
+                  if (!defA.static) {
+                    const na = Math.round(a.angle / (Math.PI * 0.5)) * (Math.PI * 0.5);
+                    a.angle += (na - a.angle) * 0.32;
+                  }
+                  if (!defB.static) {
+                    const nb = Math.round(b.angle / (Math.PI * 0.5)) * (Math.PI * 0.5);
+                    b.angle += (nb - b.angle) * 0.32;
+                  }
                 }
               }
             }
           }
         }
       }
+
+      // CRITICAL: Clamp every non-static box back inside walls/floor AFTER EACH solver iteration
+      // so dense piles can NEVER squeeze blocks through the ground or cause teleport glitches!
+      for (let i = 0; i < this.boxes.length; i++) {
+        const b = this.boxes[i];
+        if (MATERIALS[b.mat].static) continue;
+        if (b.x - b.half < minX) {
+          b.x = minX + b.half;
+          if (b.vx < 0) b.vx = 0;
+        } else if (b.x + b.half > maxX) {
+          b.x = maxX - b.half;
+          if (b.vx > 0) b.vx = 0;
+        }
+        if (b.y - b.half < 0) {
+          b.y = b.half;
+          if (b.vy < 0) b.vy = 0;
+        }
+        if (b.y + b.half > floor) {
+          b.y = floor - b.half;
+          b.grounded = true;
+          if (b.vy > 0) b.vy = 0;
+        }
+      }
     }
 
-    // Apply shattered glass
-    shatteredInPass.forEach((g) => this.shatterGlass(g));
+    // Apply discrete Pickaxe strikes
+    for (const { pick, target } of pickaxeStrikes) {
+      this.strikeWithPickaxe(pick, target);
+    }
 
-    // Apply lava reactions (Water -> Stone + steam, Wood -> Fire, TNT -> Boom)
-    for (let i = 0; i < lavaReactions.length; i++) {
-      const { lava, other } = lavaReactions[i];
+    // Apply shattered glass & hatched eggs
+    shatteredInPass.forEach((g) => this.shatterGlass(g));
+    hatchedInPass.forEach((e) => this.hatchEgg(e));
+
+    // Apply Lava reactions (Water + Lava -> OBSIDIAN!)
+    for (const { lava, other } of lavaReactions) {
       if (other.mat === 'water') {
         const li = this.boxes.indexOf(lava);
         if (li >= 0) {
-          other.mat = 'stone';
-          other.size = this.baseSize * MATERIALS.stone.sizeScale;
+          other.mat = 'obsidian';
+          other.size = Math.round(this.baseSize * MATERIALS.obsidian.sizeScale);
           other.half = other.size * 0.5;
+          other.damage = 0;
           this.boxes.splice(li, 1);
-          this.spawnParticle(other.x, other.y, '#E8EEF5', 5, 65, -130, 5.5);
+          this.spawnParticle(other.x, other.y, '#CBD5E1', 5, 65, -130, 5);
+          this.spawnParticle(other.x, other.y, '#5A3491', 3, 70, 220, 4);
           sound.playSizzle();
         }
       } else if (other.mat === 'tnt' && other.fuse <= 0) {
@@ -1131,24 +1401,28 @@ export class SandboxEngine {
       }
     }
 
-    // 4. Sleep optimization for calm resting blocks (great for mobile battery!)
+    // 4. Update Villagers (strolling AI + block collisions + damage!)
+    this.updateVillagers(dt, gravity);
+
+    // 5. Calm sleep optimization (stops micro-jitter & keeps phones cool!)
     for (let i = 0; i < this.boxes.length; i++) {
       const b = this.boxes[i];
-      if (b.sleeping || b.grabbedBy !== null || b.fuse > 0 || b.burn > 0) continue;
-      if (b.grounded && Math.abs(b.vx) < 12 && Math.abs(b.vy) < 18 && Math.abs(b.angVel) < 0.35) {
+      if (b.sleeping || MATERIALS[b.mat].static || b.grabbedBy !== null || b.fuse > 0 || b.burn > 0) continue;
+      if (b.grounded && Math.abs(b.vx) < 16 && Math.abs(b.vy) < 22 && Math.abs(b.angVel) < 0.45) {
         b.sleepTimer += dt;
-        if (b.sleepTimer > 0.65) {
+        if (b.sleepTimer > 0.48) {
           b.sleeping = true;
           b.vx = 0;
           b.vy = 0;
           b.angVel = 0;
+          b.angle = Math.round(b.angle / (Math.PI * 0.5)) * (Math.PI * 0.5);
         }
       } else {
         b.sleepTimer = 0;
       }
     }
 
-    // 5. Update particles
+    // 6. Update particles
     for (let i = this.particles.length - 1; i >= 0; i--) {
       const p = this.particles[i];
       p.life -= dt;
@@ -1164,7 +1438,6 @@ export class SandboxEngine {
       }
     }
 
-    // Throttled HUD updates
     this.hudTimer += dt;
     if (this.hudTimer >= 0.25) {
       this.hudTimer = 0;
@@ -1172,23 +1445,212 @@ export class SandboxEngine {
     }
   }
 
+  private clampBoxToArena(b: PixelBox, friction: number, restitution: number, dt: number, triggerSound: boolean): void {
+    if (b.x - b.half < 0) {
+      b.x = b.half;
+      if (triggerSound && b.vx < -180) sound.playImpact(b.mat, Math.min(1, Math.abs(b.vx) / 700));
+      b.vx = -b.vx * Math.max(0.2, restitution);
+    } else if (b.x + b.half > this.width) {
+      b.x = this.width - b.half;
+      if (triggerSound && b.vx > 180) sound.playImpact(b.mat, Math.min(1, Math.abs(b.vx) / 700));
+      b.vx = -b.vx * Math.max(0.2, restitution);
+    }
+
+    if (b.y - b.half < 0) {
+      b.y = b.half;
+      b.vy = Math.abs(b.vy) * 0.35;
+    }
+
+    if (b.y + b.half >= this.floorY) {
+      const impactVy = b.vy;
+      b.y = this.floorY - b.half;
+      b.grounded = true;
+
+      if (triggerSound && impactVy > 220) {
+        this.handleHardImpact(b, impactVy);
+      }
+
+      if (Math.abs(impactVy) > 75) {
+        b.vy = -impactVy * restitution;
+      } else {
+        b.vy = 0;
+      }
+      b.vx *= Math.max(0, 1 - friction * dt * 11);
+
+      const nearest = Math.round(b.angle / (Math.PI * 0.5)) * (Math.PI * 0.5);
+      b.angle += (nearest - b.angle) * Math.min(1, dt * 16);
+      b.angVel *= 0.55;
+    }
+  }
+
+  private updateVillagers(dt: number, gravity: number): void {
+    for (let i = this.villagers.length - 1; i >= 0; i--) {
+      const v = this.villagers[i];
+      if (v.hurtTimer > 0) v.hurtTimer -= dt;
+      if (v.hitCooldown > 0) v.hitCooldown -= dt;
+      if (v.jumpCooldown > 0) v.jumpCooldown -= dt;
+      if (v.burn > 0) {
+        v.burn -= dt;
+        if (Math.random() < 0.25) {
+          this.spawnParticle(v.x, v.y - v.h * 0.25, '#FF9F1C', 1, 45, -110, 3);
+        }
+        if (v.hitCooldown <= 0) this.damageVillager(v, 10, 0, -40);
+        if (v.hp <= 0) continue;
+      }
+
+      if (v.grabbedBy !== null) {
+        const ptr = this.pointers.get(v.grabbedBy);
+        if (ptr) {
+          const off = ptr.villagerOffsets.get(v.id) || { ox: 0, oy: 0 };
+          const tx = Math.max(v.w * 0.5, Math.min(this.width - v.w * 0.5, ptr.x + off.ox));
+          const ty = Math.max(v.h * 0.5, Math.min(this.floorY - v.h * 0.5, ptr.y + off.oy));
+          v.vx = (tx - v.x) * 20;
+          v.vy = (ty - v.y) * 20;
+          v.x += v.vx * dt;
+          v.y += v.vy * dt;
+          v.grounded = false;
+          continue;
+        } else {
+          v.grabbedBy = null;
+        }
+      }
+
+      // Friendly strolling AI when grounded!
+      if (v.grounded) {
+        v.walkTimer -= dt;
+        if (v.walkTimer <= 0) {
+          v.walkTimer = 1.4 + Math.random() * 2.6;
+          if (Math.random() < 0.35) {
+            v.vx *= 0.2;
+          } else {
+            v.facing = Math.random() > 0.5 ? 1 : -1;
+          }
+        } else if (Math.abs(v.vx) < 42) {
+          v.vx += v.facing * 120 * dt;
+          if (Math.abs(v.vx) > 38) v.vx = v.facing * 38;
+        }
+        v.walkPhase += dt * (Math.abs(v.vx) / 28);
+      }
+
+      v.vy += gravity * dt;
+      v.vx *= Math.pow(0.92, dt * 60);
+      v.x += v.vx * dt;
+      v.y += v.vy * dt;
+      v.grounded = false;
+
+      // World boundaries
+      if (v.x - v.w * 0.5 < 0) {
+        v.x = v.w * 0.5;
+        v.vx = Math.abs(v.vx) * 0.35;
+        v.facing = 1;
+      } else if (v.x + v.w * 0.5 > this.width) {
+        v.x = this.width - v.w * 0.5;
+        v.vx = -Math.abs(v.vx) * 0.35;
+        v.facing = -1;
+      }
+      if (v.y - v.h * 0.5 < 0) {
+        v.y = v.h * 0.5;
+        v.vy = Math.abs(v.vy) * 0.25;
+      }
+      if (v.y + v.h * 0.5 >= this.floorY) {
+        const impactVy = v.vy;
+        v.y = this.floorY - v.h * 0.5;
+        v.vy = 0;
+        v.grounded = true;
+        if (impactVy > 520) {
+          this.damageVillager(v, Math.round((impactVy - 400) * 0.08), 0, -140);
+          if (v.hp <= 0) continue;
+        }
+      }
+
+      // Collide villager with nearby tiny box pixels!
+      for (let j = 0; j < this.boxes.length; j++) {
+        const b = this.boxes[j];
+        if (b.life !== undefined) continue;
+        const dx = v.x - b.x;
+        const dy = v.y - b.y;
+        const minX = v.w * 0.5 + b.half;
+        const minY = v.h * 0.5 + b.half;
+        const ox = minX - Math.abs(dx);
+        if (ox <= 0) continue;
+        const oy = minY - Math.abs(dy);
+        if (oy <= 0) continue;
+
+        const def = MATERIALS[b.mat];
+        if (def.hot) {
+          v.burn = 2.4;
+          this.damageVillager(v, 18, dx < 0 ? -90 : 90, -180);
+          if (v.hp <= 0) break;
+          continue;
+        }
+        if (def.fluid) {
+          v.vy -= 450 * dt; // Splash lightly in water!
+          continue;
+        }
+
+        // Check damage from fast/heavy thrown blocks or Pickaxe!
+        const relSpeed = Math.hypot(b.vx - v.vx, b.vy - v.vy);
+        if (def.isPickaxe && (b.grabbedBy !== null || relSpeed > 130)) {
+          this.damageVillager(v, 28, dx < 0 ? -190 : 190, -210);
+          if (v.hp <= 0) break;
+        } else if (relSpeed > 320 && !def.static) {
+          const dmg = Math.max(8, Math.round((relSpeed - 260) * 0.045 * Math.sqrt(def.mass)));
+          this.damageVillager(v, dmg, b.vx * 0.45, -180);
+          if (v.hp <= 0) break;
+        }
+
+        if (ox < oy) {
+          const sign = dx < 0 ? -1 : 1;
+          v.x += sign * ox;
+          // Hop gently up single-block ledges while strolling!
+          if (v.grounded && v.jumpCooldown <= 0 && b.y > v.y - v.h * 0.15) {
+            v.vy = -340;
+            v.grounded = false;
+            v.jumpCooldown = 0.65;
+          } else {
+            v.facing = sign;
+            v.vx = sign * 24;
+          }
+        } else {
+          const sign = dy < 0 ? -1 : 1;
+          v.y += sign * oy;
+          if (sign < 0) {
+            if (v.vy > 520) {
+              this.damageVillager(v, Math.round((v.vy - 400) * 0.08), 0, -140);
+              if (v.hp <= 0) break;
+            }
+            v.vy = 0;
+            v.grounded = true;
+          } else if (v.vy < 0) {
+            v.vy = 0;
+          }
+        }
+      }
+    }
+  }
+
   private handleHardImpact(b: PixelBox, impactSpeed: number): void {
-    if (b.mat === 'glass' && impactSpeed > 440 && b.life === undefined) {
+    const def = MATERIALS[b.mat];
+    if (def.isEgg && impactSpeed > 360) {
+      this.hatchEgg(b);
+      return;
+    }
+    if (b.mat === 'glass' && impactSpeed > 400 && b.life === undefined) {
       this.shatterGlass(b);
       return;
     }
-    if (b.mat === 'tnt' && impactSpeed > 480 && b.fuse <= 0) {
+    if (b.mat === 'tnt' && impactSpeed > 460 && b.fuse <= 0) {
       b.fuse = 0.65;
       sound.playTick();
       triggerHaptic(14);
     }
     if (b.hitCooldown <= 0) {
       sound.playImpact(b.mat, Math.min(1, impactSpeed / 650));
-      b.hitCooldown = 0.09;
-      if (b.mat === 'stone' && impactSpeed > 320) {
-        this.spawnParticle(b.x, b.y + b.half, '#CBD5E1', 3, 75, 220, 3);
+      b.hitCooldown = 0.1;
+      if ((b.mat === 'stone' || b.mat === 'obsidian') && impactSpeed > 320) {
+        this.spawnParticle(b.x, b.y + b.half, def.top, 3, 70, 220, 3);
       } else if (b.mat === 'water' && impactSpeed > 220) {
-        this.spawnParticle(b.x, b.y + b.half, '#9AD4FF', 3, 95, 360, 3);
+        this.spawnParticle(b.x, b.y + b.half, '#9AD4FF', 3, 90, 360, 3);
       }
     }
   }
@@ -1196,10 +1658,11 @@ export class SandboxEngine {
   private emitHud(): void {
     let heldCount = 0;
     this.pointers.forEach((p) => {
-      heldCount += p.grabbedIds.length;
+      heldCount += p.grabbedIds.length + p.grabbedVillagerIds.length;
     });
     this.onHudUpdate({
       pixelCount: this.boxes.length,
+      villagerCount: this.villagers.length,
       heldCount,
       fps: this.currentFps,
       gravityOn: this.gravityOn,
@@ -1217,6 +1680,7 @@ export class SandboxEngine {
       this.elapsedTime,
       this.timeOfDay,
       this.boxes,
+      this.villagers,
       this.particles,
       this.clouds,
       this.stars,

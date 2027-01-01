@@ -1,5 +1,5 @@
-import { MATERIALS, MATERIAL_ORDER } from './materials';
-import { Cloud, MaterialId, Particle, PixelBox, PointerGrab, Star, TimeOfDay, ToolId } from './types';
+import { MATERIAL_ORDER, MATERIALS } from './materials';
+import { Cloud, MaterialId, Particle, PixelBox, PointerGrab, Star, TimeOfDay, ToolId, Villager } from './types';
 
 function seededRand(seed: number): () => number {
   let s = seed % 2147483647;
@@ -10,144 +10,415 @@ function seededRand(seed: number): () => number {
   };
 }
 
-export class SandboxRenderer {
-  private spriteCache = new Map<string, HTMLCanvasElement>();
-  private cachedBaseSize = 0;
-
-  ensureSprites(baseSize: number): void {
-    const rounded = Math.max(10, Math.round(baseSize));
-    if (rounded === this.cachedBaseSize && this.spriteCache.size > 0) return;
-    this.cachedBaseSize = rounded;
-    this.spriteCache.clear();
-
-    for (const id of MATERIAL_ORDER) {
-      for (let v = 0; v < 4; v++) {
-        this.spriteCache.set(`${id}_${v}`, this.buildSprite(id, v, rounded));
-      }
+// Helper to paint crisp integer pixel matrices onto an offscreen canvas
+function drawMatrix(
+  ctx: CanvasRenderingContext2D,
+  rows: string[],
+  palette: Record<string, string>
+): void {
+  for (let y = 0; y < rows.length; y++) {
+    const row = rows[y];
+    for (let x = 0; x < row.length; x++) {
+      const ch = row[x];
+      const col = palette[ch];
+      if (!col) continue;
+      ctx.fillStyle = col;
+      ctx.fillRect(x, y, 1, 1);
     }
   }
+}
 
-  private buildSprite(id: MaterialId, variant: number, baseSize: number): HTMLCanvasElement {
-    const def = MATERIALS[id];
-    const px = Math.max(8, Math.round(baseSize * def.sizeScale));
-    const pad = 2;
-    const canvas = document.createElement('canvas');
-    canvas.width = px + pad * 2;
-    canvas.height = px + pad * 2;
-    const ctx = canvas.getContext('2d')!;
-    const rand = seededRand(id.charCodeAt(0) * 997 + id.charCodeAt(1) * 131 + variant * 73);
+export class SandboxRenderer {
+  private spriteCache = new Map<string, HTMLCanvasElement>();
+  private crackCache: HTMLCanvasElement[] = [];
 
-    const x = pad;
-    const y = pad;
-    const w = px;
-    const h = px;
+  constructor() {
+    this.buildAllSprites();
+  }
 
-    // Tiny pixel grid resolution inside each box
-    const g = 6;
-    const cw = w / g;
-    const ch = h / g;
-
-    if (def.alpha) ctx.globalAlpha = def.alpha;
-
-    // Base fill
-    ctx.fillStyle = def.base;
-    ctx.fillRect(x, y, w, h);
-
-    // Subtle procedural pixel noise
-    for (let r = 0; r < g; r++) {
-      for (let c = 0; c < g; c++) {
-        const n = rand();
-        if (id === 'grass') {
-          if (r === 0 || (r === 1 && n < 0.72) || (r === 2 && n < 0.25)) {
-            ctx.fillStyle = n > 0.55 ? def.accent : def.top;
-          } else {
-            ctx.fillStyle = n < 0.3 ? def.shade : n > 0.78 ? '#9C6C47' : def.base;
-          }
-          ctx.fillRect(x + c * cw, y + r * ch, Math.ceil(cw), Math.ceil(ch));
-        } else if (id === 'wood') {
-          ctx.fillStyle = r === 1 || r === 4 ? def.shade : n > 0.65 ? def.top : n < 0.25 ? def.accent : def.base;
-          ctx.fillRect(x + c * cw, y + r * ch, Math.ceil(cw), Math.ceil(ch));
-        } else if (id === 'tnt') {
-          if (r === 2 || r === 3) {
-            ctx.fillStyle = def.accent;
-          } else if (c % 2 === 0) {
-            ctx.fillStyle = n > 0.5 ? def.base : def.shade;
-          } else {
-            ctx.fillStyle = def.top;
-          }
-          ctx.fillRect(x + c * cw, y + r * ch, Math.ceil(cw), Math.ceil(ch));
-        } else if (id === 'glass') {
-          ctx.fillStyle = def.base;
-          ctx.fillRect(x + c * cw, y + r * ch, Math.ceil(cw), Math.ceil(ch));
-        } else if (id === 'diamond') {
-          if ((r === 1 && c === 1) || (r === 1 && c === 2) || (r === 2 && c === 1)) {
-            ctx.fillStyle = def.top;
-          } else if (r === 4 || c === 4 || r === 5 || c === 5) {
-            ctx.fillStyle = def.shade;
-          } else if (n > 0.6) {
-            ctx.fillStyle = def.accent;
-          } else {
-            ctx.fillStyle = def.base;
-          }
-          ctx.fillRect(x + c * cw, y + r * ch, Math.ceil(cw), Math.ceil(ch));
-        } else if (id === 'lava') {
-          ctx.fillStyle = n > 0.72 ? def.top : n > 0.35 ? def.base : n > 0.16 ? def.accent : def.shade;
-          ctx.fillRect(x + c * cw, y + r * ch, Math.ceil(cw), Math.ceil(ch));
-        } else {
-          if (n < 0.28) ctx.fillStyle = def.shade;
-          else if (n > 0.76) ctx.fillStyle = def.top;
-          else if (n > 0.55) ctx.fillStyle = def.accent;
-          else ctx.fillStyle = def.base;
-          ctx.fillRect(x + c * cw, y + r * ch, Math.ceil(cw), Math.ceil(ch));
-        }
+  private buildAllSprites(): void {
+    this.spriteCache.clear();
+    for (const id of MATERIAL_ORDER) {
+      for (let v = 0; v < 4; v++) {
+        this.spriteCache.set(`${id}_${v}`, this.buildSprite(id, v));
       }
     }
+    this.crackCache = [this.buildCrack(1), this.buildCrack(2)];
+  }
 
-    // Material-specific crisp overlays
-    if (id === 'tnt') {
-      ctx.fillStyle = '#2B110E';
-      // Tiny bold pixel stripe mark
-      const my = y + h * 0.42;
-      const mh = Math.max(1.8, h * 0.16);
-      ctx.fillRect(x + w * 0.18, my, w * 0.14, mh);
-      ctx.fillRect(x + w * 0.43, my, w * 0.14, mh);
-      ctx.fillRect(x + w * 0.68, my, w * 0.14, mh);
+  private buildCrack(stage: 1 | 2): HTMLCanvasElement {
+    const c = document.createElement('canvas');
+    c.width = 12;
+    c.height = 12;
+    const ctx = c.getContext('2d')!;
+    const rows =
+      stage === 1
+        ? [
+            '............',
+            '....X.......',
+            '.....X......',
+            '.....XX.....',
+            '....X..X....',
+            '...X...X....',
+            '.......X....',
+            '........X...',
+            '............',
+            '............',
+            '............',
+            '............',
+          ]
+        : [
+            '..X.....X...',
+            '...X...X....',
+            '...XX.X.....',
+            '....XX.X....',
+            '...X..XXX...',
+            '..X...X..X..',
+            '.X...X...X..',
+            '....X.....X.',
+            '...X...X..X.',
+            '..X...X....X',
+            '.X...X......',
+            '............',
+          ];
+    drawMatrix(ctx, rows, { X: 'rgba(10, 10, 14, 0.85)' });
+    return c;
+  }
+
+  private buildSprite(id: MaterialId, variant: number): HTMLCanvasElement {
+    const S = 12; // Exact crisp integer 12x12 pixel art grid!
+    const c = document.createElement('canvas');
+    c.width = S;
+    c.height = S;
+    const ctx = c.getContext('2d')!;
+    ctx.imageSmoothingEnabled = false;
+    const rand = seededRand(id.charCodeAt(0) * 997 + id.charCodeAt(1) * 131 + variant * 79 + 17);
+
+    // Non-cube pixel art items (transparent silhouette)
+    if (id === 'pickaxe') {
+      const rows = [
+        '.....DDDDD..',
+        '...DDDDWWDD.',
+        '..DDWDD..DDD',
+        '.DD......BDD',
+        '........SBBD',
+        '.......SBS.D',
+        '......SBS..D',
+        '.....SBS....',
+        '....SBS.....',
+        '...SBS......',
+        '..SBS.......',
+        '.BBB........',
+      ];
+      drawMatrix(ctx, rows, {
+        D: '#22C7E0',
+        W: '#B8FAFF',
+        B: '#125F73',
+        S: '#9E6839',
+      });
+      // Slight crisp wood shade along handle edge
+      ctx.fillStyle = '#5E3A1D';
+      ctx.fillRect(2, 10, 1, 1);
+      ctx.fillRect(3, 9, 1, 1);
+      ctx.fillRect(4, 8, 1, 1);
+      ctx.fillRect(5, 7, 1, 1);
+      ctx.fillRect(6, 6, 1, 1);
+      ctx.fillRect(7, 5, 1, 1);
+      return c;
     }
 
-    if (id === 'glass') {
-      // Crisp diagonal reflection glint
-      ctx.fillStyle = 'rgba(255,255,255,0.88)';
-      ctx.fillRect(x + cw * 1, y + ch * 1, cw * 1.1, ch * 2.2);
-      ctx.fillRect(x + cw * 2, y + ch * 1, cw * 1.2, ch * 1.0);
-      ctx.fillRect(x + cw * 4, y + ch * 3.8, cw * 0.9, ch * 0.9);
+    if (id === 'villager_egg') {
+      const rows = [
+        '....OOOO....',
+        '...OTLLTO...',
+        '..OTLLTTTO..',
+        '..OTTSSTTO..',
+        '.OTTSSTTTTO.',
+        '.OTTTTTSSSO.',
+        '.OOTTTTSSSO.',
+        '.OTTTTSSSTO.',
+        '.OSSTTTTTTO.',
+        '..OOSSTTSO..',
+        '..OTTTSTTO..',
+        '...OOOOOO...',
+      ];
+      drawMatrix(ctx, rows, {
+        O: '#362112',
+        T: '#A3764E',
+        L: '#C99C72',
+        S: '#573720',
+      });
+      return c;
     }
 
-    if (id === 'water') {
-      ctx.fillStyle = 'rgba(255,255,255,0.45)';
-      ctx.fillRect(x + cw, y + ch * 0.8, cw * 2.4, ch * 0.9);
+    const def = MATERIALS[id];
+
+    // Base fill for square blocks
+    if (def.alpha && def.alpha < 1) {
+      ctx.globalAlpha = def.alpha;
     }
 
-    if (id === 'diamond') {
-      ctx.fillStyle = 'rgba(255,255,255,0.92)';
-      ctx.fillRect(x + cw * 1.1, y + ch * 1.1, cw * 1.2, ch * 1.2);
+    if (id === 'grass') {
+      for (let y = 0; y < S; y++) {
+        for (let x = 0; x < S; x++) {
+          const n = rand();
+          const overhang = 3 + ((x + variant) % 3 === 0 ? 1 : 0) + ((x * 3 + variant) % 5 === 0 ? 1 : 0);
+          if (y < overhang) {
+            if (y === 0) ctx.fillStyle = n > 0.45 ? '#85D656' : '#6FBF45';
+            else if (y === overhang - 1) ctx.fillStyle = '#4A8E2E';
+            else ctx.fillStyle = n > 0.55 ? '#6FBF45' : n < 0.25 ? '#4E9932' : '#5EB03D';
+          } else {
+            ctx.fillStyle = n < 0.14 ? '#9C6F47' : n < 0.34 ? '#5D3D24' : n < 0.48 ? '#704B2E' : '#855A38';
+          }
+          ctx.fillRect(x, y, 1, 1);
+        }
+      }
+    } else if (id === 'dirt') {
+      for (let y = 0; y < S; y++) {
+        for (let x = 0; x < S; x++) {
+          const n = rand();
+          ctx.fillStyle =
+            n < 0.12 ? '#A67A51' : n < 0.32 ? '#593A22' : n < 0.48 ? '#6E492C' : n < 0.62 ? '#91633F' : '#805736';
+          ctx.fillRect(x, y, 1, 1);
+        }
+      }
+    } else if (id === 'stone') {
+      // Classic cobblestone-inspired crisp chiseled pixel pattern
+      const stoneRows = [
+        'LLMMMDLLMMMD',
+        'LMMMDDLMMDDD',
+        'MMDDDLMMMDLL',
+        'DDDMMLLMMMML',
+        'MMLLMMMMDLMM',
+        'MMLLLLMDLLMM',
+        'DDMMLLDDLMDD',
+        'LLDMMMDDDDMM',
+        'LLMMMMMDLLMM',
+        'MMMDLLMMMLDD',
+        'DDDDLLMMMMDD',
+        'DDLLMMMMDDDD',
+      ];
+      drawMatrix(ctx, stoneRows, {
+        L: '#A4ABB3',
+        M: '#828891',
+        D: '#5B6068',
+      });
+      // Subtle variant flecks
+      for (let i = 0; i < 6; i++) {
+        ctx.fillStyle = i % 2 === 0 ? '#6C727A' : '#959CA6';
+        ctx.fillRect(Math.floor(rand() * S), Math.floor(rand() * S), 1, 1);
+      }
+    } else if (id === 'wood') {
+      // Crisp horizontal oak planks with grain seams
+      const woodRows = [
+        'LLLLLLLLLLLD',
+        'LMMMMMMMMMMD',
+        'MMMMNMMMMMMM',
+        'DDDDDDDDDDDD',
+        'LLLLMDLLLLLL',
+        'MMMMMDMMMMMM',
+        'MMNMMDMMNMMM',
+        'DDDDDDDDDDDD',
+        'LLLLMLLLLLLD',
+        'MMMMLMMMMMMD',
+        'MMMMNMMMMMMM',
+        'DDDDDDDDDDDD',
+      ];
+      drawMatrix(ctx, woodRows, {
+        L: '#D4A56E',
+        M: '#B58149',
+        N: '#9C6B38',
+        D: '#6E4621',
+      });
+    } else if (id === 'leaves') {
+      for (let y = 0; y < S; y++) {
+        for (let x = 0; x < S; x++) {
+          const n = rand();
+          const checker = (x + y + variant) % 2 === 0;
+          if (checker && n > 0.65) ctx.fillStyle = '#74CC54';
+          else if (n < 0.25) ctx.fillStyle = '#26591D';
+          else if (n < 0.5) ctx.fillStyle = '#3B7D2C';
+          else ctx.fillStyle = '#53A63D';
+          ctx.fillRect(x, y, 1, 1);
+        }
+      }
+    } else if (id === 'sand') {
+      for (let y = 0; y < S; y++) {
+        for (let x = 0; x < S; x++) {
+          const n = rand();
+          ctx.fillStyle =
+            n < 0.16 ? '#FAF0B8' : n < 0.4 ? '#D6B96E' : n < 0.58 ? '#C5A65A' : '#E7CA7E';
+          ctx.fillRect(x, y, 1, 1);
+        }
+      }
+    } else if (id === 'water') {
+      for (let y = 0; y < S; y++) {
+        for (let x = 0; x < S; x++) {
+          const wave = (x + y + variant) % 5 === 0;
+          ctx.fillStyle = wave && y < 6 ? '#8AD0FF' : rand() < 0.3 ? '#2376C7' : '#3292E6';
+          ctx.fillRect(x, y, 1, 1);
+        }
+      }
+    } else if (id === 'glass') {
+      // Crisp bright frame + diagonal reflection streak
+      ctx.fillStyle = 'rgba(196, 244, 255, 0.45)';
+      ctx.fillRect(0, 0, S, S);
+      ctx.fillStyle = '#E6FAFF';
+      ctx.fillRect(0, 0, S, 1);
+      ctx.fillRect(0, S - 1, S, 1);
+      ctx.fillRect(0, 0, 1, S);
+      ctx.fillRect(S - 1, 0, 1, S);
+      // Glint pixels
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillRect(2, 2, 1, 3);
+      ctx.fillRect(3, 2, 2, 1);
+      ctx.fillRect(8, 8, 2, 1);
+      ctx.fillRect(9, 7, 1, 1);
+    } else if (id === 'obsidian') {
+      // Authentic deep midnight purple-black volcanic crystal matrix
+      const obsRows = [
+        'BDDDDDDPPDDB',
+        'DDKKDDPPPDDD',
+        'DKKDDPPKDDPP',
+        'DDKDDPKDDDPL',
+        'PDDDDKKDDPPL',
+        'PPDDKKDDPPDD',
+        'LPPDDKDDKKDD',
+        'DDPPDDKKDDKD',
+        'KDDPPDDKDDKD',
+        'KKDDDDDDPPDD',
+        'DDDKKDDPPPDD',
+        'BDDDKKPPDDDB',
+      ];
+      drawMatrix(ctx, obsRows, {
+        B: '#090512',
+        K: '#120A21',
+        D: '#1E1233',
+        P: '#3A2161',
+        L: '#633CA1',
+      });
+    } else if (id === 'bedrock') {
+      // Unmistakable high-contrast interlocking grey/black/charcoal bedrock!
+      const bedRows = [
+        'BDGLDGBBBGLD',
+        'BBDLDGGDBBGL',
+        'GLBBDLDDGLBB',
+        'DGGBBDGBDLGG',
+        'LDDGBBBBDLDG',
+        'BBDDLGGLBBBD',
+        'GGLDDGBBGGDD',
+        'DGBBLDDGLBBD',
+        'LLDGBBDDGGLL',
+        'BBGLDGBBLDGG',
+        'DGGBBLDGBBBD',
+        'BBDGLLDGBLBB',
+      ];
+      drawMatrix(ctx, bedRows, {
+        B: '#1B1B1B',
+        D: '#3B3B3B',
+        G: '#616161',
+        L: '#8C8C8C',
+      });
+      // Slight variant rotation/noise so adjacent bedrock tiles interlock naturally
+      for (let i = 0; i < 4 + variant; i++) {
+        ctx.fillStyle = i % 2 === 0 ? '#262626' : '#7A7A7A';
+        ctx.fillRect(Math.floor(rand() * S), Math.floor(rand() * S), 1, 1);
+      }
+    } else if (id === 'tnt') {
+      const tntRows = [
+        'RDRRRDRRRDRR',
+        'RLRRRLRRRLRR',
+        'RDRRRDRRRDRR',
+        'WWWWWWWWWWWW',
+        'WTWTNTNTWTWT',
+        'WWTWTNWTWTWW',
+        'WWTWTNWTWTWW',
+        'WWWWWWWWWWWW',
+        'RDRRRDRRRDRR',
+        'RLRRRLRRRLRR',
+        'RDRRRDRRRDRR',
+        'DDDDDDDDDDDD',
+      ];
+      drawMatrix(ctx, tntRows, {
+        R: '#D93B2B',
+        L: '#F06A5B',
+        D: '#8C1F14',
+        W: '#F5EFE2',
+        T: '#1F120E',
+        N: '#F5EFE2',
+      });
+      // Clear crisp T-N-T center marks
+      ctx.fillStyle = '#F5EFE2';
+      ctx.fillRect(0, 4, S, 4);
+      ctx.fillStyle = '#1F120E';
+      // T
+      ctx.fillRect(1, 4, 3, 1);
+      ctx.fillRect(2, 4, 1, 3);
+      // N
+      ctx.fillRect(5, 4, 1, 3);
+      ctx.fillRect(6, 5, 1, 1);
+      ctx.fillRect(7, 4, 1, 3);
+      // T
+      ctx.fillRect(9, 4, 3, 1);
+      ctx.fillRect(10, 4, 1, 3);
+    } else if (id === 'lava') {
+      const lavaRows = [
+        'OOYYYOOORROO',
+        'OYYYYYOOROOO',
+        'RRROOYYYYOOR',
+        'DRRROOYYOORR',
+        'OORROOOOYYYO',
+        'YYYOOORRYYYR',
+        'YYOOORROOYOO',
+        'OOORROOOORRO',
+        'OYYYYOORRRDD',
+        'OYYYOORROOYY',
+        'RRROOOORROYY',
+        'DDROORROOYYO',
+      ];
+      drawMatrix(ctx, lavaRows, {
+        Y: '#FFE24F',
+        O: '#FF7E14',
+        R: '#D9380B',
+        D: '#871E04',
+      });
+    } else if (id === 'diamond') {
+      const diaRows = [
+        'BBBBBBBBBBBB',
+        'BWWLLLLLLCCB',
+        'BWWLCCCCCCDB',
+        'BLWCCCCCCDCB',
+        'BLCCLLLCCDCB',
+        'BLCLLLLLCDCB',
+        'BLCCLLLCCDCB',
+        'BLCCCCCCCDCB',
+        'BCCCCCCCCDDB',
+        'BCCCCDDDDDDB',
+        'BCDDDDDDDDDB',
+        'BBBBBBBBBBBB',
+      ];
+      drawMatrix(ctx, diaRows, {
+        W: '#FFFFFF',
+        L: '#9DF7FF',
+        C: '#3CD0E8',
+        D: '#1B94AD',
+        B: '#125F73',
+      });
     }
 
-    // Beveled tactile box highlight (top/left) & shadow (bottom/right)
+    // Crisp outer dark border on solid square blocks for sharp figure-ground separation
     ctx.globalAlpha = 1;
-    const bev = Math.max(1.2, Math.min(2.2, px * 0.11));
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.28)';
-    ctx.fillRect(x, y, w, bev);
-    ctx.fillRect(x, y, bev, h);
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.24)';
-    ctx.fillRect(x, y + h - bev, w, bev);
-    ctx.fillRect(x + w - bev, y, bev, h);
+    if (id !== 'water' && id !== 'glass') {
+      ctx.strokeStyle = def.border;
+      ctx.lineWidth = 1;
+      ctx.strokeRect(0.5, 0.5, S - 1, S - 1);
+    } else if (id === 'water') {
+      ctx.strokeStyle = 'rgba(20, 75, 130, 0.45)';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(0.5, 0.5, S - 1, S - 1);
+    }
 
-    // Crisp outer pixel border
-    ctx.strokeStyle = def.border;
-    ctx.lineWidth = Math.max(1, Math.min(1.5, px * 0.08));
-    ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
-
-    return canvas;
+    return c;
   }
 
   render(
@@ -159,6 +430,7 @@ export class SandboxRenderer {
     time: number,
     timeOfDay: TimeOfDay,
     boxes: PixelBox[],
+    villagers: Villager[],
     particles: Particle[],
     clouds: Cloud[],
     stars: Star[],
@@ -169,49 +441,54 @@ export class SandboxRenderer {
     shakeY: number,
     selectedMat: MaterialId
   ): void {
-    this.ensureSprites(baseSize);
+    // CRITICAL: Keep pixel art razor-sharp across every draw call!
+    ctx.imageSmoothingEnabled = false;
 
     ctx.save();
     // 1. Sky gradient
     this.drawSky(ctx, width, height, floorY, time, timeOfDay, clouds, stars);
 
     // Apply micro screen shake to world
-    ctx.translate(shakeX, shakeY);
+    ctx.translate(Math.round(shakeX), Math.round(shakeY));
 
     // 2. Ground strata beneath floor line
     this.drawGround(ctx, width, height, floorY, baseSize, timeOfDay);
 
-    // 3. Glow pass for hot lava & glittering diamond
+    // 3. Soft glow halos for lava, diamond, burning, TNT fuse
     for (let i = 0; i < boxes.length; i++) {
       const b = boxes[i];
-      if (b.mat === 'lava' || b.mat === 'diamond' || b.burn > 0 || b.fuse > 0) {
-        const radius = b.fuse > 0 ? b.size * 2.1 : b.size * 1.45;
+      if (b.mat === 'lava' || b.mat === 'diamond' || b.burn > 0 || b.fuse > 0 || b.mat === 'obsidian') {
+        const radius = b.fuse > 0 ? b.size * 2.0 : b.mat === 'obsidian' ? b.size * 1.1 : b.size * 1.4;
         ctx.fillStyle =
           b.fuse > 0
-            ? 'rgba(255, 195, 70, 0.35)'
+            ? 'rgba(255, 195, 70, 0.36)'
             : b.mat === 'diamond'
               ? 'rgba(86, 224, 245, 0.22)'
-              : 'rgba(255, 110, 24, 0.28)';
+              : b.mat === 'obsidian'
+                ? 'rgba(98, 59, 158, 0.16)'
+                : 'rgba(255, 110, 24, 0.26)';
         ctx.beginPath();
         ctx.arc(b.x, b.y, radius, 0, Math.PI * 2);
         ctx.fill();
       }
     }
 
-    // 4. Tiny Box Pixels
+    // 4. Tiny Box Pixels (crisp nearest-neighbor rendering!)
+    ctx.imageSmoothingEnabled = false;
     const nightTint = timeOfDay === 'night';
     for (let i = 0; i < boxes.length; i++) {
       const b = boxes[i];
       const sprite = this.spriteCache.get(`${b.mat}_${b.variant}`);
       if (!sprite) continue;
 
-      const drawScale = b.life !== undefined && b.maxLife !== undefined ? b.size / (baseSize * MATERIALS[b.mat].sizeScale) : 1;
-      const w = sprite.width * drawScale;
-      const h = sprite.height * drawScale;
+      const s = Math.round(b.size);
+      const half = s * 0.5;
+      const drawX = Math.abs(b.angle) <= 0.02 ? Math.round(b.x) : b.x;
+      const drawY = Math.abs(b.angle) <= 0.02 ? Math.round(b.y) : b.y;
 
       ctx.save();
-      ctx.translate(b.x, b.y);
-      if (Math.abs(b.angle) > 0.015) {
+      ctx.translate(drawX, drawY);
+      if (Math.abs(b.angle) > 0.02) {
         ctx.rotate(b.angle);
       }
 
@@ -223,37 +500,54 @@ export class SandboxRenderer {
         ctx.globalAlpha = Math.max(0, b.life / b.maxLife);
       }
 
-      ctx.drawImage(sprite, -w * 0.5, -h * 0.5, w, h);
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(sprite, -half, -half, s, s);
 
-      // Fuse blink highlight for TNT
-      if (b.fuse > 0) {
-        const pulse = Math.sin(b.fuse * 26) > 0;
-        if (pulse) {
-          ctx.fillStyle = 'rgba(255, 255, 255, 0.78)';
-          ctx.fillRect(-b.half, -b.half, b.size, b.size);
+      // Progressive mining crack overlay from Pickaxe strikes!
+      if (b.damage >= 1 && b.damage <= 2) {
+        const crack = this.crackCache[b.damage - 1];
+        if (crack) {
+          ctx.drawImage(crack, -half, -half, s, s);
         }
       }
 
-      // Subtle fire overlay for burning wood/leaves
-      if (b.burn > 0) {
-        ctx.fillStyle = Math.sin(time * 24 + b.id) > 0 ? 'rgba(255, 160, 20, 0.55)' : 'rgba(235, 70, 20, 0.45)';
-        ctx.fillRect(-b.half, -b.half, b.size, b.size);
+      // Brief impact flash on hit
+      if (b.damageFlash > 0) {
+        ctx.fillStyle = b.mat === 'bedrock' ? 'rgba(200, 220, 255, 0.55)' : 'rgba(255, 255, 255, 0.65)';
+        ctx.fillRect(-half, -half, s, s);
       }
 
-      // Highlight outline on grabbed pixels
+      // Fuse blink highlight for TNT
+      if (b.fuse > 0 && Math.sin(b.fuse * 26) > 0) {
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.8)';
+        ctx.fillRect(-half, -half, s, s);
+      }
+
+      // Fire overlay for burning wood/leaves
+      if (b.burn > 0) {
+        ctx.fillStyle = Math.sin(time * 24 + b.id) > 0 ? 'rgba(255, 160, 20, 0.55)' : 'rgba(235, 70, 20, 0.45)';
+        ctx.fillRect(-half, -half, s, s);
+      }
+
+      // Crisp selection outline when held
       if (b.grabbedBy !== null) {
-        ctx.strokeStyle = 'rgba(255, 255, 255, 0.92)';
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.94)';
         ctx.lineWidth = 1.6;
-        ctx.strokeRect(-b.half - 1, -b.half - 1, b.size + 2, b.size + 2);
+        ctx.strokeRect(-half - 1, -half - 1, s + 2, s + 2);
       } else if (nightTint && b.mat !== 'lava' && b.mat !== 'diamond') {
-        ctx.fillStyle = 'rgba(18, 28, 56, 0.24)';
-        ctx.fillRect(-b.half, -b.half, b.size, b.size);
+        ctx.fillStyle = 'rgba(18, 28, 56, 0.22)';
+        ctx.fillRect(-half, -half, s, s);
       }
 
       ctx.restore();
     }
 
-    // 5. Particles
+    // 5. Pixel Villagers!
+    for (let i = 0; i < villagers.length; i++) {
+      this.drawVillager(ctx, villagers[i], nightTint);
+    }
+
+    // 6. Particles
     for (let i = 0; i < particles.length; i++) {
       const p = particles[i];
       const alpha = Math.max(0, (p.life / p.maxLife) * p.alpha);
@@ -275,14 +569,14 @@ export class SandboxRenderer {
       ctx.restore();
     }
 
-    // 6. Active pointer / grab tether & tool cursor
+    // 7. Pointer grab tether & tool cursors
     pointers.forEach((p) => {
       if (!p.isDown) return;
       if (tool === 'grab') {
-        if (p.grabbedIds.length > 0) {
-          // Subtle tactile grab ring
+        const heldTotal = p.grabbedIds.length + p.grabbedVillagerIds.length;
+        if (heldTotal > 0) {
           ctx.save();
-          ctx.strokeStyle = 'rgba(255, 255, 255, 0.78)';
+          ctx.strokeStyle = 'rgba(255, 255, 255, 0.8)';
           ctx.lineWidth = 2;
           ctx.setLineDash([5, 5]);
           ctx.beginPath();
@@ -290,13 +584,12 @@ export class SandboxRenderer {
           ctx.stroke();
           ctx.setLineDash([]);
 
-          // Throw velocity direction indicator when flicking fast
           const speed = Math.hypot(p.vx, p.vy);
           if (speed > 260) {
             const len = Math.min(72, speed * 0.065);
             const nx = p.vx / speed;
             const ny = p.vy / speed;
-            ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.88)';
             ctx.lineWidth = 2.5;
             ctx.beginPath();
             ctx.moveTo(p.x, p.y);
@@ -310,7 +603,7 @@ export class SandboxRenderer {
           ctx.restore();
         } else {
           ctx.save();
-          ctx.strokeStyle = 'rgba(255, 255, 255, 0.48)';
+          ctx.strokeStyle = 'rgba(255, 255, 255, 0.5)';
           ctx.lineWidth = 1.6;
           ctx.beginPath();
           ctx.arc(p.x, p.y, brushRadius, 0, Math.PI * 2);
@@ -343,6 +636,107 @@ export class SandboxRenderer {
     ctx.restore();
   }
 
+  private drawVillager(ctx: CanvasRenderingContext2D, v: Villager, nightTint: boolean): void {
+    const robeMain = v.robeVariant === 0 ? '#7E5434' : v.robeVariant === 1 ? '#576B3E' : '#6A3F7A';
+    const robeTrim = v.robeVariant === 0 ? '#5C3A21' : v.robeVariant === 1 ? '#3B4A28' : '#4B2A59';
+    const skin = '#D9A782';
+    const skinShade = '#B88460';
+
+    const px = Math.max(1.5, v.w / 8);
+    const legSwing = v.grounded && Math.abs(v.vx) > 6 ? Math.sin(v.walkPhase * 9) * px * 1.1 : 0;
+
+    ctx.save();
+    ctx.translate(Math.round(v.x), Math.round(v.y));
+
+    // Tiny soft ground contact shadow
+    if (v.grounded) {
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.22)';
+      ctx.fillRect(-v.w * 0.45, v.h * 0.48 - 1, v.w * 0.9, 3);
+    }
+
+    if (v.grabbedBy !== null) {
+      ctx.scale(1.1, 1.1);
+    }
+
+    ctx.scale(v.facing, 1);
+
+    // Legs
+    ctx.fillStyle = '#3B281B';
+    ctx.fillRect(-px * 2.2 + legSwing, v.h * 0.26, px * 2.1, v.h * 0.24);
+    ctx.fillRect(px * 0.2 - legSwing, v.h * 0.26, px * 2.1, v.h * 0.24);
+
+    // Robe body
+    ctx.fillStyle = robeMain;
+    ctx.fillRect(-px * 3.1, -v.h * 0.14, px * 6.2, v.h * 0.44);
+    ctx.fillStyle = robeTrim;
+    ctx.fillRect(-px * 3.1, v.h * 0.2, px * 6.2, px * 1.2);
+    // Crisp body outline
+    ctx.strokeStyle = '#24170F';
+    ctx.lineWidth = 1.2;
+    ctx.strokeRect(-px * 3.1, -v.h * 0.14, px * 6.2, v.h * 0.44);
+
+    // Folded villager arms across chest
+    ctx.fillStyle = robeTrim;
+    ctx.fillRect(-px * 2.2, -v.h * 0.02, px * 4.8, px * 2.1);
+    ctx.strokeRect(-px * 2.2, -v.h * 0.02, px * 4.8, px * 2.1);
+
+    // Tall iconic villager head
+    const headW = px * 5.8;
+    const headH = v.h * 0.42;
+    const headY = -v.h * 0.5;
+    ctx.fillStyle = skin;
+    ctx.fillRect(-headW * 0.5, headY, headW, headH);
+    ctx.fillStyle = skinShade;
+    ctx.fillRect(-headW * 0.5, headY + headH - px * 1.1, headW, px * 1.1);
+    ctx.strokeRect(-headW * 0.5, headY, headW, headH);
+
+    // Iconic unibrow
+    ctx.fillStyle = '#3D2616';
+    ctx.fillRect(-px * 1.6, headY + px * 2.1, px * 4.2, px * 0.9);
+
+    // Emerald eyes
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillRect(-px * 0.9, headY + px * 3.0, px * 1.5, px * 1.1);
+    ctx.fillRect(px * 1.3, headY + px * 3.0, px * 1.4, px * 1.1);
+    ctx.fillStyle = '#1E824C';
+    ctx.fillRect(-px * 0.1, headY + px * 3.0, px * 0.8, px * 1.1);
+    ctx.fillRect(px * 1.9, headY + px * 3.0, px * 0.8, px * 1.1);
+
+    // Iconic big villager nose!
+    ctx.fillStyle = '#C9936D';
+    ctx.fillRect(px * 0.9, headY + px * 3.8, px * 1.8, px * 2.6);
+    ctx.strokeStyle = '#6B462D';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(px * 0.9, headY + px * 3.8, px * 1.8, px * 2.6);
+
+    // Brief red hurt flash when damaged!
+    if (v.hurtTimer > 0) {
+      ctx.fillStyle = 'rgba(239, 68, 68, 0.56)';
+      ctx.fillRect(-headW * 0.5, headY, headW, v.h);
+    } else if (v.burn > 0) {
+      ctx.fillStyle = 'rgba(255, 130, 20, 0.45)';
+      ctx.fillRect(-headW * 0.5, headY, headW, v.h);
+    } else if (nightTint) {
+      ctx.fillStyle = 'rgba(18, 28, 56, 0.2)';
+      ctx.fillRect(-headW * 0.5, headY, headW, v.h);
+    }
+
+    ctx.restore();
+
+    // Compact health bar above villager only when damaged!
+    if (v.hp < v.maxHp) {
+      const bw = Math.max(22, v.w * 1.15);
+      const bh = 4;
+      const bx = Math.round(v.x - bw * 0.5);
+      const by = Math.round(v.y - v.h * 0.5 - 10);
+      const ratio = Math.max(0, v.hp / v.maxHp);
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.72)';
+      ctx.fillRect(bx - 1, by - 1, bw + 2, bh + 2);
+      ctx.fillStyle = ratio > 0.5 ? '#22C55E' : ratio > 0.25 ? '#F59E0B' : '#EF4444';
+      ctx.fillRect(bx, by, Math.round(bw * ratio), bh);
+    }
+  }
+
   private drawSky(
     ctx: CanvasRenderingContext2D,
     width: number,
@@ -371,21 +765,19 @@ export class SandboxRenderer {
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, width, height);
 
-    // Stars at night / faint sunset
     if (timeOfDay === 'night' || timeOfDay === 'sunset') {
       const starAlpha = timeOfDay === 'night' ? 0.9 : 0.25;
       for (let i = 0; i < stars.length; i++) {
         const s = stars[i];
         const tw = 0.55 + 0.45 * Math.sin(time * 2.2 + s.twinklePhase);
         ctx.fillStyle = `rgba(255, 250, 224, ${tw * starAlpha})`;
-        ctx.fillRect(s.x * width, s.y * floorY, s.size, s.size);
+        ctx.fillRect(Math.round(s.x * width), Math.round(s.y * floorY), s.size, s.size);
       }
     }
 
-    // Pixel Sun or Moon
-    const orbX = width * 0.8;
-    const orbY = timeOfDay === 'sunset' ? floorY * 0.48 : floorY * 0.2;
-    const orbSize = Math.max(28, Math.min(48, Math.min(width, height) * 0.085));
+    const orbX = Math.round(width * 0.8);
+    const orbY = Math.round(timeOfDay === 'sunset' ? floorY * 0.48 : floorY * 0.2);
+    const orbSize = Math.round(Math.max(28, Math.min(48, Math.min(width, height) * 0.085)));
     if (timeOfDay === 'night') {
       ctx.fillStyle = 'rgba(226, 236, 255, 0.12)';
       ctx.fillRect(orbX - orbSize * 0.85, orbY - orbSize * 0.85, orbSize * 1.7, orbSize * 1.7);
@@ -403,13 +795,12 @@ export class SandboxRenderer {
       ctx.fillRect(orbX - orbSize * 0.32, orbY - orbSize * 0.32, orbSize * 0.64, orbSize * 0.64);
     }
 
-    // Crisp boxy pixel clouds
     const cloudFill =
       timeOfDay === 'day'
-        ? 'rgba(255, 255, 255, 0.82)'
+        ? 'rgba(255, 255, 255, 0.85)'
         : timeOfDay === 'sunset'
-          ? 'rgba(255, 214, 186, 0.68)'
-          : 'rgba(130, 154, 196, 0.28)';
+          ? 'rgba(255, 214, 186, 0.7)'
+          : 'rgba(130, 154, 196, 0.3)';
     const cloudShade =
       timeOfDay === 'day'
         ? 'rgba(205, 228, 250, 0.6)'
@@ -419,8 +810,8 @@ export class SandboxRenderer {
 
     for (let i = 0; i < clouds.length; i++) {
       const c = clouds[i];
-      const cx = c.x * (width + 240) - 120;
-      const cy = c.y * floorY;
+      const cx = Math.round(c.x * (width + 240) - 120);
+      const cy = Math.round(c.y * floorY);
       ctx.fillStyle = cloudShade;
       for (const blk of c.blocks) {
         ctx.fillRect(cx + blk.cx, cy + blk.cy + 4, blk.cw, blk.ch);
@@ -431,11 +822,10 @@ export class SandboxRenderer {
       }
     }
 
-    // Distant blocky parallax hills (subtle diorama horizon)
     const hillBack = timeOfDay === 'day' ? '#95C2C8' : timeOfDay === 'sunset' ? '#6D4B63' : '#16243D';
     const hillFront = timeOfDay === 'day' ? '#7BB08B' : timeOfDay === 'sunset' ? '#4C394F' : '#121F33';
-    this.drawBlockyHill(ctx, width, floorY, hillBack, 0.14, 14, 1.3);
-    this.drawBlockyHill(ctx, width, floorY, hillFront, 0.085, 20, 2.7);
+    this.drawBlockyHill(ctx, width, floorY, hillBack, 0.14, 16, 1.3);
+    this.drawBlockyHill(ctx, width, floorY, hillFront, 0.085, 22, 2.7);
   }
 
   private drawBlockyHill(
@@ -474,24 +864,21 @@ export class SandboxRenderer {
     const deepColor = timeOfDay === 'night' ? '#342214' : timeOfDay === 'sunset' ? '#52341F' : '#5C3B22';
 
     const tile = Math.max(12, Math.round(baseSize));
-    // Deep earth fill all the way down behind the dock
     ctx.fillStyle = deepColor;
     ctx.fillRect(0, floorY, width, height - floorY + 20);
 
-    // Subtle checkered bedrock/dirt strata
     ctx.fillStyle = dirtColor;
     ctx.fillRect(0, floorY, width, Math.min(height - floorY, tile * 2.5));
 
     const cols = Math.ceil(width / tile) + 1;
     for (let i = 0; i < cols; i++) {
       if (i % 2 === 0) {
-        ctx.fillStyle = 'rgba(0,0,0,0.08)';
+        ctx.fillStyle = 'rgba(0,0,0,0.09)';
         ctx.fillRect(i * tile, floorY + 8, tile, tile);
         ctx.fillRect((i + 1) * tile, floorY + tile + 8, tile, tile);
       }
     }
 
-    // Crisp grass cap along the physics floor line
     ctx.fillStyle = grassColor;
     ctx.fillRect(0, floorY, width, 10);
     ctx.fillStyle = grassTop;

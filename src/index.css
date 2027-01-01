@@ -25,6 +25,12 @@
   }
 }
 
+.pixelated {
+  image-rendering: -moz-crisp-edges;
+  image-rendering: crisp-edges;
+  image-rendering: pixelated;
+}
+
 /* Smooth horizontal swatch scrolling without ugly scrollbars */
 .no-scrollbar::-webkit-scrollbar {
   display: none;

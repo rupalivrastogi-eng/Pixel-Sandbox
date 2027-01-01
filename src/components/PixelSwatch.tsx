@@ -8,128 +8,250 @@ interface PixelSwatchProps {
 
 export function PixelSwatch({ id, size = 28 }: PixelSwatchProps) {
   const m = MATERIALS[id];
+
+  // Crisp pixel-art Pickaxe swatch
+  if (id === 'pickaxe') {
+    return (
+      <svg
+        width={size}
+        height={size}
+        viewBox="0 0 12 12"
+        shapeRendering="crispEdges"
+        className="shrink-0 drop-shadow-[0_2px_2px_rgba(0,0,0,0.28)]"
+        aria-hidden="true"
+      >
+        <rect x="5" y="0" width="5" height="1" fill="#22C7E0" />
+        <rect x="3" y="1" width="4" height="1" fill="#22C7E0" />
+        <rect x="7" y="1" width="2" height="1" fill="#B8FAFF" />
+        <rect x="9" y="1" width="2" height="1" fill="#22C7E0" />
+        <rect x="2" y="2" width="2" height="1" fill="#22C7E0" />
+        <rect x="4" y="2" width="1" height="1" fill="#B8FAFF" />
+        <rect x="5" y="2" width="2" height="1" fill="#125F73" />
+        <rect x="9" y="2" width="3" height="1" fill="#22C7E0" />
+        <rect x="1" y="3" width="2" height="1" fill="#125F73" />
+        <rect x="9" y="3" width="1" height="1" fill="#125F73" />
+        <rect x="10" y="3" width="2" height="1" fill="#22C7E0" />
+        <rect x="8" y="4" width="1" height="1" fill="#9E6839" />
+        <rect x="9" y="4" width="2" height="1" fill="#125F73" />
+        <rect x="11" y="4" width="1" height="1" fill="#22C7E0" />
+        <rect x="7" y="5" width="1" height="1" fill="#9E6839" />
+        <rect x="8" y="5" width="1" height="1" fill="#5E3A1D" />
+        <rect x="11" y="5" width="1" height="1" fill="#125F73" />
+        <rect x="6" y="6" width="1" height="1" fill="#9E6839" />
+        <rect x="7" y="6" width="1" height="1" fill="#5E3A1D" />
+        <rect x="5" y="7" width="1" height="1" fill="#9E6839" />
+        <rect x="6" y="7" width="1" height="1" fill="#5E3A1D" />
+        <rect x="4" y="8" width="1" height="1" fill="#9E6839" />
+        <rect x="5" y="8" width="1" height="1" fill="#5E3A1D" />
+        <rect x="3" y="9" width="1" height="1" fill="#9E6839" />
+        <rect x="4" y="9" width="1" height="1" fill="#5E3A1D" />
+        <rect x="2" y="10" width="1" height="1" fill="#9E6839" />
+        <rect x="3" y="10" width="1" height="1" fill="#5E3A1D" />
+        <rect x="1" y="11" width="2" height="1" fill="#5E3A1D" />
+      </svg>
+    );
+  }
+
+  // Crisp pixel-art Villager Spawn Egg swatch
+  if (id === 'villager_egg') {
+    return (
+      <svg
+        width={size}
+        height={size}
+        viewBox="0 0 12 12"
+        shapeRendering="crispEdges"
+        className="shrink-0 drop-shadow-[0_2px_2px_rgba(0,0,0,0.28)]"
+        aria-hidden="true"
+      >
+        <rect x="4" y="0" width="4" height="1" fill="#362112" />
+        <rect x="3" y="1" width="6" height="1" fill="#362112" />
+        <rect x="4" y="1" width="1" height="1" fill="#A3764E" />
+        <rect x="5" y="1" width="2" height="1" fill="#C99C72" />
+        <rect x="7" y="1" width="1" height="1" fill="#A3764E" />
+        <rect x="2" y="2" width="8" height="2" fill="#362112" />
+        <rect x="3" y="2" width="6" height="2" fill="#A3764E" />
+        <rect x="4" y="2" width="2" height="1" fill="#C99C72" />
+        <rect x="5" y="3" width="2" height="1" fill="#573720" />
+        <rect x="1" y="4" width="10" height="5" fill="#362112" />
+        <rect x="2" y="4" width="8" height="5" fill="#A3764E" />
+        <rect x="3" y="4" width="2" height="1" fill="#573720" />
+        <rect x="7" y="5" width="2" height="2" fill="#573720" />
+        <rect x="6" y="7" width="2" height="1" fill="#573720" />
+        <rect x="2" y="8" width="2" height="1" fill="#573720" />
+        <rect x="2" y="9" width="8" height="2" fill="#362112" />
+        <rect x="3" y="9" width="6" height="1" fill="#A3764E" />
+        <rect x="4" y="9" width="2" height="1" fill="#573720" />
+        <rect x="3" y="11" width="6" height="1" fill="#362112" />
+      </svg>
+    );
+  }
+
   return (
     <svg
       width={size}
       height={size}
-      viewBox="0 0 24 24"
+      viewBox="0 0 12 12"
+      shapeRendering="crispEdges"
       className="shrink-0 drop-shadow-[0_2px_2px_rgba(0,0,0,0.28)]"
       aria-hidden="true"
     >
-      {/* Main cube face */}
-      <rect x="2" y="2" width="20" height="20" rx="2" fill={m.base} stroke={m.border} strokeWidth="1.8" />
+      <rect x="0" y="0" width="12" height="12" fill={m.base} />
 
-      {/* Material-specific pixel details */}
       {id === 'grass' && (
         <>
-          <rect x="3" y="3" width="18" height="6" fill={m.top} />
-          <rect x="3" y="9" width="4" height="2" fill={m.top} />
-          <rect x="11" y="9" width="4" height="3" fill={m.top} />
-          <rect x="17" y="9" width="4" height="2" fill={m.accent} />
-          <rect x="6" y="15" width="3" height="3" fill={m.shade} />
-          <rect x="15" y="14" width="3" height="2" fill={m.shade} />
+          <rect x="0" y="0" width="12" height="3" fill="#67B842" />
+          <rect x="1" y="0" width="4" height="1" fill="#85D656" />
+          <rect x="7" y="0" width="3" height="1" fill="#85D656" />
+          <rect x="0" y="3" width="3" height="1" fill="#4E9932" />
+          <rect x="5" y="3" width="3" height="1" fill="#67B842" />
+          <rect x="10" y="3" width="2" height="1" fill="#4E9932" />
+          <rect x="2" y="6" width="2" height="2" fill="#5D3D24" />
+          <rect x="8" y="8" width="2" height="2" fill="#5D3D24" />
+          <rect x="5" y="9" width="1" height="1" fill="#A67A51" />
         </>
       )}
 
       {id === 'dirt' && (
         <>
-          <rect x="4" y="5" width="4" height="3" fill={m.top} />
-          <rect x="14" y="6" width="4" height="3" fill={m.shade} />
-          <rect x="7" y="13" width="5" height="4" fill={m.shade} />
-          <rect x="15" y="14" width="4" height="3" fill={m.top} />
+          <rect x="1" y="2" width="2" height="1" fill="#A67A51" />
+          <rect x="7" y="2" width="2" height="2" fill="#593A22" />
+          <rect x="3" y="6" width="3" height="2" fill="#593A22" />
+          <rect x="8" y="7" width="2" height="2" fill="#A67A51" />
+          <rect x="2" y="9" width="2" height="1" fill="#6E492C" />
         </>
       )}
 
       {id === 'stone' && (
         <>
-          <rect x="3" y="3" width="9" height="4" fill={m.top} />
-          <rect x="12" y="3" width="9" height="5" fill={m.accent} />
-          <rect x="3" y="9" width="11" height="5" fill={m.base} />
-          <rect x="14" y="10" width="7" height="5" fill={m.shade} />
-          <rect x="3" y="15" width="8" height="6" fill={m.shade} />
-          <rect x="12" y="16" width="9" height="5" fill={m.accent} />
+          <rect x="1" y="1" width="4" height="2" fill="#A4ABB3" />
+          <rect x="6" y="1" width="5" height="2" fill="#6F757D" />
+          <rect x="1" y="4" width="6" height="2" fill="#828891" />
+          <rect x="8" y="4" width="3" height="3" fill="#5B6068" />
+          <rect x="1" y="7" width="4" height="3" fill="#5B6068" />
+          <rect x="6" y="8" width="5" height="3" fill="#A4ABB3" />
         </>
       )}
 
       {id === 'wood' && (
         <>
-          <rect x="3" y="3" width="18" height="4" fill={m.top} />
-          <rect x="3" y="8" width="18" height="1.5" fill={m.shade} />
-          <rect x="3" y="14" width="18" height="1.5" fill={m.shade} />
-          <rect x="7" y="10" width="5" height="2" fill={m.accent} />
-          <rect x="13" y="17" width="5" height="2" fill={m.shade} />
+          <rect x="0" y="0" width="12" height="1" fill="#D4A56E" />
+          <rect x="0" y="3" width="12" height="1" fill="#6E4621" />
+          <rect x="5" y="4" width="1" height="3" fill="#6E4621" />
+          <rect x="0" y="7" width="12" height="1" fill="#6E4621" />
+          <rect x="8" y="8" width="1" height="3" fill="#6E4621" />
+          <rect x="0" y="11" width="12" height="1" fill="#6E4621" />
         </>
       )}
 
       {id === 'leaves' && (
         <>
-          <rect x="4" y="4" width="5" height="5" fill={m.top} />
-          <rect x="12" y="5" width="6" height="4" fill={m.shade} />
-          <rect x="7" y="11" width="6" height="5" fill={m.top} />
-          <rect x="14" y="13" width="5" height="6" fill={m.shade} />
-          <rect x="4" y="15" width="4" height="4" fill={m.accent} />
+          <rect x="1" y="1" width="3" height="3" fill="#74CC54" />
+          <rect x="6" y="1" width="4" height="2" fill="#26591D" />
+          <rect x="3" y="5" width="4" height="3" fill="#53A63D" />
+          <rect x="8" y="6" width="3" height="4" fill="#26591D" />
+          <rect x="1" y="8" width="2" height="3" fill="#74CC54" />
         </>
       )}
 
       {id === 'sand' && (
         <>
-          <rect x="4" y="4" width="5" height="4" fill={m.top} />
-          <rect x="14" y="6" width="4" height="4" fill={m.accent} />
-          <rect x="6" y="12" width="4" height="4" fill={m.shade} />
-          <rect x="13" y="14" width="5" height="4" fill={m.top} />
+          <rect x="1" y="1" width="3" height="2" fill="#FAF0B8" />
+          <rect x="7" y="2" width="2" height="2" fill="#C5A65A" />
+          <rect x="3" y="6" width="2" height="2" fill="#C5A65A" />
+          <rect x="8" y="7" width="3" height="2" fill="#FAF0B8" />
+          <rect x="1" y="9" width="2" height="1" fill="#D6B96E" />
         </>
       )}
 
       {id === 'water' && (
         <>
-          <rect x="4" y="5" width="10" height="3" fill={m.top} opacity="0.85" />
-          <rect x="10" y="12" width="8" height="3" fill={m.accent} opacity="0.8" />
-          <rect x="4" y="16" width="6" height="3" fill={m.shade} opacity="0.7" />
+          <rect x="1" y="2" width="6" height="1" fill="#8AD0FF" />
+          <rect x="5" y="5" width="5" height="1" fill="#8AD0FF" />
+          <rect x="2" y="8" width="4" height="2" fill="#2376C7" />
         </>
       )}
 
       {id === 'glass' && (
         <>
-          <rect x="3" y="3" width="18" height="18" fill={m.base} opacity="0.55" />
-          <rect x="5" y="5" width="4" height="8" fill="#FFFFFF" opacity="0.92" />
-          <rect x="9" y="5" width="4" height="3" fill="#FFFFFF" opacity="0.82" />
-          <rect x="15" y="14" width="4" height="4" fill="#FFFFFF" opacity="0.75" />
+          <rect x="0" y="0" width="12" height="12" fill="#BCEEFF" opacity="0.6" />
+          <rect x="0" y="0" width="12" height="1" fill="#FFFFFF" />
+          <rect x="0" y="11" width="12" height="1" fill="#FFFFFF" />
+          <rect x="0" y="0" width="1" height="12" fill="#FFFFFF" />
+          <rect x="11" y="0" width="1" height="12" fill="#FFFFFF" />
+          <rect x="2" y="2" width="1" height="3" fill="#FFFFFF" />
+          <rect x="3" y="2" width="2" height="1" fill="#FFFFFF" />
+          <rect x="8" y="8" width="2" height="1" fill="#FFFFFF" />
+        </>
+      )}
+
+      {id === 'obsidian' && (
+        <>
+          <rect x="1" y="1" width="2" height="3" fill="#120A21" />
+          <rect x="6" y="1" width="3" height="2" fill="#3A2161" />
+          <rect x="9" y="3" width="2" height="1" fill="#633CA1" />
+          <rect x="1" y="5" width="2" height="2" fill="#3A2161" />
+          <rect x="5" y="5" width="3" height="3" fill="#120A21" />
+          <rect x="2" y="7" width="1" height="2" fill="#633CA1" />
+          <rect x="7" y="9" width="3" height="2" fill="#3A2161" />
+        </>
+      )}
+
+      {id === 'bedrock' && (
+        <>
+          <rect x="1" y="1" width="2" height="2" fill="#1B1B1B" />
+          <rect x="4" y="1" width="3" height="2" fill="#8C8C8C" />
+          <rect x="8" y="1" width="3" height="2" fill="#1B1B1B" />
+          <rect x="1" y="4" width="3" height="2" fill="#616161" />
+          <rect x="5" y="4" width="2" height="3" fill="#1B1B1B" />
+          <rect x="8" y="4" width="3" height="2" fill="#8C8C8C" />
+          <rect x="1" y="7" width="3" height="3" fill="#1B1B1B" />
+          <rect x="5" y="8" width="3" height="3" fill="#8C8C8C" />
+          <rect x="9" y="8" width="2" height="3" fill="#262626" />
         </>
       )}
 
       {id === 'tnt' && (
         <>
-          <rect x="3" y="8" width="18" height="8" fill={m.accent} />
-          <rect x="5" y="10.5" width="3.2" height="3" fill="#2B110E" />
-          <rect x="10.4" y="10.5" width="3.2" height="3" fill="#2B110E" />
-          <rect x="15.8" y="10.5" width="3.2" height="3" fill="#2B110E" />
-          <rect x="3" y="3" width="4" height="5" fill={m.top} />
-          <rect x="11" y="3" width="4" height="5" fill={m.shade} />
+          <rect x="0" y="4" width="12" height="4" fill="#F5EFE2" />
+          <rect x="1" y="5" width="2" height="1" fill="#1F120E" />
+          <rect x="1.5" y="5" width="1" height="2" fill="#1F120E" />
+          <rect x="5" y="5" width="2" height="2" fill="#1F120E" />
+          <rect x="9" y="5" width="2" height="1" fill="#1F120E" />
+          <rect x="9.5" y="5" width="1" height="2" fill="#1F120E" />
+          <rect x="1" y="1" width="2" height="3" fill="#F06A5B" />
+          <rect x="6" y="8" width="2" height="3" fill="#8C1F14" />
         </>
       )}
 
       {id === 'lava' && (
         <>
-          <rect x="4" y="4" width="7" height="5" fill={m.top} />
-          <rect x="14" y="6" width="5" height="6" fill={m.accent} />
-          <rect x="5" y="13" width="6" height="5" fill={m.shade} />
-          <rect x="12" y="14" width="6" height="4" fill={m.top} />
+          <rect x="2" y="1" width="4" height="2" fill="#FFE24F" />
+          <rect x="7" y="2" width="3" height="3" fill="#D9380B" />
+          <rect x="1" y="5" width="3" height="3" fill="#FFE24F" />
+          <rect x="6" y="6" width="4" height="2" fill="#FFE24F" />
+          <rect x="2" y="9" width="5" height="2" fill="#D9380B" />
         </>
       )}
 
       {id === 'diamond' && (
         <>
-          <rect x="4" y="4" width="6" height="6" fill={m.top} />
-          <rect x="10" y="6" width="6" height="6" fill={m.accent} />
-          <rect x="6" y="13" width="6" height="6" fill={m.base} />
-          <rect x="13" y="13" width="7" height="7" fill={m.shade} />
-          <rect x="5" y="5" width="3" height="3" fill="#FFFFFF" />
+          <rect x="1" y="1" width="3" height="3" fill="#9DF7FF" />
+          <rect x="1" y="1" width="2" height="2" fill="#FFFFFF" />
+          <rect x="4" y="4" width="3" height="3" fill="#9DF7FF" />
+          <rect x="7" y="7" width="4" height="4" fill="#1B94AD" />
         </>
       )}
 
-      {/* Subtle crisp bevel highlight */}
-      <path d="M3 4.5V3h18v1.5" stroke="rgba(255,255,255,0.45)" strokeWidth="1.2" fill="none" />
-      <path d="M3 19.5V21h18v-1.5" stroke="rgba(0,0,0,0.28)" strokeWidth="1.2" fill="none" />
+      {/* Crisp dark border */}
+      <rect
+        x="0.5"
+        y="0.5"
+        width="11"
+        height="11"
+        fill="none"
+        stroke={id === 'glass' ? '#4A93AA' : m.border}
+        strokeWidth="1"
+      />
     </svg>
   );
 }
