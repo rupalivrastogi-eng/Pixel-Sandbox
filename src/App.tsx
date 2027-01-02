@@ -2,6 +2,9 @@ import { useEffect, useRef, useState } from 'react';
 import {
   Blocks,
   Bomb,
+  ChevronLeft,
+  ChevronRight,
+  CloudRain,
   Eraser,
   Hand,
   LayoutGrid,
@@ -22,10 +25,14 @@ type GamePhase = 'TITLE' | 'PLAYING';
 const INITIAL_HUD: HudSnapshot = {
   pixelCount: 0,
   villagerCount: 0,
+  zombieCount: 0,
+  golemCount: 0,
   heldCount: 0,
   fps: 60,
   gravityOn: true,
+  rainOn: false,
   preset: 'cottage',
+  canPan: false,
 };
 
 export function App() {
@@ -74,7 +81,26 @@ export function App() {
     };
   }, [phase, tool]);
 
-  // Keyboard shortcuts for desktop players (1-4 tools, G gravity, R reset)
+  const panIntervalRef = useRef<number | null>(null);
+
+  const stopPan = () => {
+    if (panIntervalRef.current !== null) {
+      window.clearInterval(panIntervalRef.current);
+      panIntervalRef.current = null;
+    }
+  };
+
+  const startPan = (dir: -1 | 1) => {
+    stopPan();
+    engineRef.current?.panBy(dir * 72);
+    panIntervalRef.current = window.setInterval(() => {
+      engineRef.current?.panBy(dir * 26);
+    }, 16);
+  };
+
+  useEffect(() => () => stopPan(), []);
+
+  // Keyboard shortcuts for desktop players (1-4 tools, G gravity, R reset, arrows pan)
   useEffect(() => {
     if (phase !== 'PLAYING') return;
     const onKey = (e: KeyboardEvent) => {
@@ -82,6 +108,8 @@ export function App() {
       else if (e.key === '2') selectTool('build');
       else if (e.key === '3') selectTool('blast');
       else if (e.key === '4') selectTool('erase');
+      else if (e.key === 'ArrowLeft') engineRef.current?.panBy(-120);
+      else if (e.key === 'ArrowRight') engineRef.current?.panBy(120);
       else if (e.key.toLowerCase() === 'g') engineRef.current?.toggleGravity();
       else if (e.key.toLowerCase() === 'r') engineRef.current?.loadPreset(hud.preset);
       else if (e.key === 'Escape') setSheetOpen(false);
@@ -171,13 +199,32 @@ export function App() {
                   isDarkSky ? 'text-slate-300' : 'text-slate-600'
                 }`}
               >
-                {hud.pixelCount} boxes{hud.villagerCount > 0 ? ` · ${hud.villagerCount} villager${hud.villagerCount === 1 ? '' : 's'}` : ''}
+                {hud.pixelCount} boxes
+                {hud.villagerCount > 0 ? ` · ${hud.villagerCount}V` : ''}
+                {hud.zombieCount > 0 ? ` · ${hud.zombieCount}Z` : ''}
+                {hud.golemCount > 0 ? ` · ${hud.golemCount}G` : ''}
               </span>
             )}
           </div>
 
           {phase === 'PLAYING' && (
             <div className="pointer-events-auto flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                onClick={() => {
+                  sound.unlock();
+                  engineRef.current?.toggleRain();
+                }}
+                aria-label={hud.rainOn ? 'Turn rain off' : 'Turn rain on'}
+                title={hud.rainOn ? 'Rain On' : 'Rain Off'}
+                className={`min-w-[44px] min-h-[44px] flex items-center justify-center rounded-2xl backdrop-blur-md border shadow-sm active:scale-95 transition-transform ${
+                  hud.rainOn
+                    ? 'bg-sky-600 text-white border-sky-700'
+                    : chromeBar
+                }`}
+              >
+                <CloudRain className="w-[18px] h-[18px]" />
+              </button>
               <button
                 type="button"
                 onClick={() => {
@@ -234,7 +281,7 @@ export function App() {
               Pixel Sandbox
             </h2>
             <p className="mt-3 text-sm sm:text-base font-medium text-white/95 drop-shadow-[0_2px_6px_rgba(15,23,42,0.45)]">
-              Grab, flick, and mine tiny pixel blocks. Build with obsidian &amp; bedrock, swing the pickaxe, and hatch villagers.
+              Grab, flick, and mine pixel blocks. Heal villagers with golden apples, spawn zombies &amp; iron golems, and toggle rain.
             </p>
             <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
               <button
@@ -251,6 +298,40 @@ export function App() {
           <div className="mb-4 text-xs font-semibold text-white/90 drop-shadow-[0_1px_4px_rgba(15,23,42,0.65)] text-center">
             Touch to pick up · Flick to throw · Tap build to pour blocks
           </div>
+        </div>
+      )}
+
+      {/* Subtle left/right camera pan controls for the expanded map */}
+      {phase === 'PLAYING' && hud.canPan && (
+        <div className="pointer-events-none fixed left-0 right-0 top-[46%] -translate-y-1/2 z-10 flex items-center justify-between px-2">
+          <button
+            type="button"
+            onPointerDown={(e) => {
+              e.stopPropagation();
+              startPan(-1);
+            }}
+            onPointerUp={stopPan}
+            onPointerCancel={stopPan}
+            onPointerLeave={stopPan}
+            aria-label="Pan camera left"
+            className={`pointer-events-auto min-w-[44px] min-h-[44px] flex items-center justify-center rounded-2xl backdrop-blur-sm border shadow-sm opacity-75 hover:opacity-100 active:opacity-100 active:scale-95 transition-all ${chromeBar}`}
+          >
+            <ChevronLeft className="w-5 h-5" />
+          </button>
+          <button
+            type="button"
+            onPointerDown={(e) => {
+              e.stopPropagation();
+              startPan(1);
+            }}
+            onPointerUp={stopPan}
+            onPointerCancel={stopPan}
+            onPointerLeave={stopPan}
+            aria-label="Pan camera right"
+            className={`pointer-events-auto min-w-[44px] min-h-[44px] flex items-center justify-center rounded-2xl backdrop-blur-sm border shadow-sm opacity-75 hover:opacity-100 active:opacity-100 active:scale-95 transition-all ${chromeBar}`}
+          >
+            <ChevronRight className="w-5 h-5" />
+          </button>
         </div>
       )}
 
@@ -361,6 +442,11 @@ export function App() {
         onChangeTime={changeTime}
         gravityOn={hud.gravityOn}
         onToggleGravity={() => engineRef.current?.toggleGravity()}
+        rainOn={hud.rainOn}
+        onToggleRain={() => {
+          sound.unlock();
+          engineRef.current?.toggleRain();
+        }}
         onDropShower={(mat) => engineRef.current?.dropBoxShower(mat, 22)}
         onClear={() => engineRef.current?.clearWorld()}
       />

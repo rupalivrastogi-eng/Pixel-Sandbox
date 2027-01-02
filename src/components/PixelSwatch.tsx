@@ -86,6 +86,100 @@ export function PixelSwatch({ id, size = 28 }: PixelSwatchProps) {
     );
   }
 
+  // Crisp pixel-art Golden Apple swatch
+  if (id === 'golden_apple') {
+    return (
+      <svg
+        width={size}
+        height={size}
+        viewBox="0 0 12 12"
+        shapeRendering="crispEdges"
+        className="shrink-0 drop-shadow-[0_2px_2px_rgba(0,0,0,0.28)]"
+        aria-hidden="true"
+      >
+        <rect x="6" y="0" width="1" height="2" fill="#5C3A16" />
+        <rect x="7" y="1" width="2" height="1" fill="#4FA638" />
+        <rect x="3" y="2" width="2" height="1" fill="#6E4805" />
+        <rect x="7" y="2" width="2" height="1" fill="#6E4805" />
+        <rect x="5" y="3" width="2" height="1" fill="#6E4805" />
+        <rect x="2" y="3" width="3" height="1" fill="#F7C92B" />
+        <rect x="7" y="3" width="3" height="1" fill="#F7C92B" />
+        <rect x="1" y="4" width="1" height="4" fill="#6E4805" />
+        <rect x="10" y="4" width="1" height="4" fill="#6E4805" />
+        <rect x="2" y="4" width="8" height="5" fill="#F7C92B" />
+        <rect x="3" y="4" width="2" height="2" fill="#FFF39E" />
+        <rect x="3" y="6" width="1" height="1" fill="#FFF39E" />
+        <rect x="7" y="4" width="2" height="1" fill="#FFD94A" />
+        <rect x="8" y="6" width="2" height="3" fill="#B87C0B" />
+        <rect x="2" y="8" width="1" height="2" fill="#6E4805" />
+        <rect x="9" y="8" width="1" height="2" fill="#6E4805" />
+        <rect x="3" y="9" width="6" height="1" fill="#B87C0B" />
+        <rect x="3" y="10" width="2" height="1" fill="#6E4805" />
+        <rect x="7" y="10" width="2" height="1" fill="#6E4805" />
+        <rect x="5" y="9" width="2" height="1" fill="#6E4805" />
+      </svg>
+    );
+  }
+
+  // Crisp pixel-art Zombie Spawn Egg swatch
+  if (id === 'zombie_egg') {
+    return (
+      <svg
+        width={size}
+        height={size}
+        viewBox="0 0 12 12"
+        shapeRendering="crispEdges"
+        className="shrink-0 drop-shadow-[0_2px_2px_rgba(0,0,0,0.28)]"
+        aria-hidden="true"
+      >
+        <rect x="4" y="0" width="4" height="1" fill="#0B3636" />
+        <rect x="3" y="1" width="6" height="1" fill="#0B3636" />
+        <rect x="4" y="1" width="4" height="1" fill="#00AFAF" />
+        <rect x="5" y="1" width="2" height="1" fill="#799C65" />
+        <rect x="2" y="2" width="8" height="2" fill="#0B3636" />
+        <rect x="3" y="2" width="6" height="2" fill="#00AFAF" />
+        <rect x="3" y="2" width="2" height="2" fill="#4F703D" />
+        <rect x="7" y="3" width="2" height="1" fill="#799C65" />
+        <rect x="1" y="4" width="10" height="5" fill="#0B3636" />
+        <rect x="2" y="4" width="8" height="5" fill="#00AFAF" />
+        <rect x="6" y="4" width="3" height="2" fill="#799C65" />
+        <rect x="2" y="5" width="2" height="2" fill="#4F703D" />
+        <rect x="5" y="7" width="3" height="2" fill="#006B6B" />
+        <rect x="8" y="6" width="2" height="2" fill="#4F703D" />
+        <rect x="2" y="9" width="8" height="2" fill="#0B3636" />
+        <rect x="3" y="9" width="6" height="1" fill="#006B6B" />
+        <rect x="3" y="9" width="2" height="1" fill="#799C65" />
+        <rect x="3" y="11" width="6" height="1" fill="#0B3636" />
+      </svg>
+    );
+  }
+
+  // Crisp pixel-art Iron Golem head swatch
+  if (id === 'iron_golem') {
+    return (
+      <svg
+        width={size}
+        height={size}
+        viewBox="0 0 12 12"
+        shapeRendering="crispEdges"
+        className="shrink-0 drop-shadow-[0_2px_2px_rgba(0,0,0,0.28)]"
+        aria-hidden="true"
+      >
+        <rect x="1" y="0" width="10" height="12" fill="#4A463E" />
+        <rect x="2" y="1" width="8" height="10" fill="#D9D3C7" />
+        <rect x="2" y="1" width="8" height="1" fill="#FFFFFF" />
+        <rect x="7" y="1" width="3" height="2" fill="#529132" />
+        <rect x="8" y="3" width="2" height="1" fill="#3B6E23" />
+        <rect x="2" y="4" width="8" height="1" fill="#8A8479" />
+        <rect x="3" y="5" width="2" height="1" fill="#CF3A2B" />
+        <rect x="7" y="5" width="2" height="1" fill="#CF3A2B" />
+        <rect x="5" y="6" width="2" height="4" fill="#B8B0A2" />
+        <rect x="5" y="9" width="2" height="1" fill="#8A8479" />
+        <rect x="2" y="10" width="8" height="1" fill="#8A8479" />
+      </svg>
+    );
+  }
+
   return (
     <svg
       width={size}

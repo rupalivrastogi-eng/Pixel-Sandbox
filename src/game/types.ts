@@ -7,13 +7,16 @@ export type MaterialId =
   | 'sand'
   | 'water'
   | 'glass'
+  | 'obsidian'
+  | 'bedrock'
   | 'tnt'
   | 'lava'
   | 'diamond'
-  | 'obsidian'
-  | 'bedrock'
   | 'pickaxe'
-  | 'villager_egg';
+  | 'golden_apple'
+  | 'villager_egg'
+  | 'zombie_egg'
+  | 'iron_golem';
 
 export type ToolId = 'grab' | 'build' | 'blast' | 'erase';
 
@@ -23,14 +26,16 @@ export type TimeOfDay = 'day' | 'sunset' | 'night';
 
 export type PresetId = 'cottage' | 'castle' | 'volcano' | 'pyramid' | 'flat';
 
+export type MobKind = 'villager' | 'zombie' | 'golem';
+
 export interface MaterialDef {
   id: MaterialId;
   name: string;
-  sizeScale: number; // Relative to base pixel size
+  sizeScale: number;
   mass: number;
-  restitution: number; // Bounciness 0..1
-  friction: number; // Surface drag 0..1
-  drag: number; // Air resistance
+  restitution: number;
+  friction: number;
+  drag: number;
   solid: boolean;
   fluid?: boolean;
   granular?: boolean;
@@ -38,13 +43,15 @@ export interface MaterialDef {
   explosive?: boolean;
   hot?: boolean;
   flammable?: boolean;
-  static?: boolean; // Immovable (Bedrock)
-  indestructible?: boolean; // Cannot be broken by TNT, lava, or pickaxe
-  blastResist?: number; // 0 = normal, 1 = blast-proof
-  isItem?: boolean; // Non-cube sprite (pickaxe, egg)
+  static?: boolean; // Immovable except when grabbed by the player!
+  indestructible?: boolean;
+  blastResist?: number;
+  isItem?: boolean;
   isPickaxe?: boolean;
-  isEgg?: boolean;
-  glowColor?: string;
+  isFood?: boolean;
+  isVillagerEgg?: boolean;
+  isZombieEgg?: boolean;
+  spawnsGolem?: boolean;
   base: string;
   top: string;
   shade: string;
@@ -64,24 +71,24 @@ export interface PixelBox {
   half: number;
   angle: number;
   angVel: number;
-  variant: number; // 0..3 subtle variation
+  variant: number;
   sleepTimer: number;
   sleeping: boolean;
-  // Damage & special states
-  damage: number; // 0, 1, 2 (at 3 pickaxe hits -> break!)
-  damageFlash: number; // Brief white/red hit feedback timer
-  fuse: number; // > 0 when TNT is ignited
-  burn: number; // > 0 when wood/leaves are on fire
-  life?: number; // For glass shards / transient debris
+  damage: number; // 0, 1, 2 (3 pickaxe strikes -> break)
+  damageFlash: number;
+  fuse: number;
+  burn: number;
+  life?: number;
   maxLife?: number;
   grabbedBy: number | null;
   grounded: boolean;
   hitCooldown: number;
-  pickaxeCooldown: number; // Per-box cooldown so pushing pickaxe counts discrete strikes
+  pickaxeCooldown: number;
 }
 
-export interface Villager {
+export interface Mob {
   id: number;
+  kind: MobKind;
   x: number;
   y: number;
   vx: number;
@@ -92,6 +99,7 @@ export interface Villager {
   hp: number;
   maxHp: number;
   hurtTimer: number;
+  attackCooldown: number;
   walkPhase: number;
   walkTimer: number;
   jumpCooldown: number;
@@ -99,7 +107,14 @@ export interface Villager {
   grabbedBy: number | null;
   burn: number;
   hitCooldown: number;
-  robeVariant: number; // 0=brown, 1=olive, 2=plum
+  variant: number; // Robe/tint variant
+}
+
+export interface RainDrop {
+  x: number;
+  y: number;
+  speed: number;
+  len: number;
 }
 
 export interface Particle {
@@ -120,20 +135,21 @@ export interface Particle {
 
 export interface PointerGrab {
   pointerId: number;
-  x: number;
+  x: number; // World coordinates
   y: number;
+  screenX: number;
+  screenY: number;
   prevX: number;
   prevY: number;
   vx: number;
   vy: number;
   samples: Array<{ x: number; y: number; t: number }>;
   grabbedIds: number[];
-  grabbedVillagerIds: number[];
+  grabbedMobIds: number[];
   offsets: Map<number, { ox: number; oy: number }>;
-  villagerOffsets: Map<number, { ox: number; oy: number }>;
+  mobOffsets: Map<number, { ox: number; oy: number }>;
   lastSpawnX: number;
   lastSpawnY: number;
-  spawnAccum: number;
   isDown: boolean;
   startedAt: number;
 }
@@ -157,10 +173,14 @@ export interface Star {
 export interface HudSnapshot {
   pixelCount: number;
   villagerCount: number;
+  zombieCount: number;
+  golemCount: number;
   heldCount: number;
   fps: number;
   gravityOn: boolean;
+  rainOn: boolean;
   preset: PresetId;
+  canPan: boolean;
 }
 
 export interface SavedPixel {
@@ -170,7 +190,8 @@ export interface SavedPixel {
   v: number;
 }
 
-export interface SavedVillager {
+export interface SavedMob {
+  k: MobKind;
   nx: number;
   ny: number;
   hp: number;

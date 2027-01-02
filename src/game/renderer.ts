@@ -1,5 +1,5 @@
 import { MATERIAL_ORDER, MATERIALS } from './materials';
-import { Cloud, MaterialId, Particle, PixelBox, PointerGrab, Star, TimeOfDay, ToolId, Villager } from './types';
+import { Cloud, MaterialId, Mob, Particle, PixelBox, PointerGrab, RainDrop, Star, TimeOfDay, ToolId } from './types';
 
 function seededRand(seed: number): () => number {
   let s = seed % 2147483647;
@@ -10,7 +10,6 @@ function seededRand(seed: number): () => number {
   };
 }
 
-// Helper to paint crisp integer pixel matrices onto an offscreen canvas
 function drawMatrix(
   ctx: CanvasRenderingContext2D,
   rows: string[],
@@ -19,8 +18,7 @@ function drawMatrix(
   for (let y = 0; y < rows.length; y++) {
     const row = rows[y];
     for (let x = 0; x < row.length; x++) {
-      const ch = row[x];
-      const col = palette[ch];
+      const col = palette[row[x]];
       if (!col) continue;
       ctx.fillStyle = col;
       ctx.fillRect(x, y, 1, 1);
@@ -48,45 +46,37 @@ export class SandboxRenderer {
 
   private buildCrack(stage: 1 | 2): HTMLCanvasElement {
     const c = document.createElement('canvas');
-    c.width = 12;
-    c.height = 12;
+    c.width = 8;
+    c.height = 8;
     const ctx = c.getContext('2d')!;
     const rows =
       stage === 1
         ? [
-            '............',
-            '....X.......',
-            '.....X......',
-            '.....XX.....',
-            '....X..X....',
-            '...X...X....',
-            '.......X....',
-            '........X...',
-            '............',
-            '............',
-            '............',
-            '............',
+            '........',
+            '...X....',
+            '....X...',
+            '...X.X..',
+            '..X..X..',
+            '.....X..',
+            '........',
+            '........',
           ]
         : [
-            '..X.....X...',
-            '...X...X....',
-            '...XX.X.....',
-            '....XX.X....',
-            '...X..XXX...',
-            '..X...X..X..',
-            '.X...X...X..',
-            '....X.....X.',
-            '...X...X..X.',
-            '..X...X....X',
-            '.X...X......',
-            '............',
+            '.X...X..',
+            '..X.X...',
+            '..XX.X..',
+            '.X.XXX..',
+            '...X..X.',
+            '..X...X.',
+            '.X..X...',
+            '........',
           ];
-    drawMatrix(ctx, rows, { X: 'rgba(10, 10, 14, 0.85)' });
+    drawMatrix(ctx, rows, { X: 'rgba(10, 10, 10, 0.85)' });
     return c;
   }
 
   private buildSprite(id: MaterialId, variant: number): HTMLCanvasElement {
-    const S = 12; // Exact crisp integer 12x12 pixel art grid!
+    const S = 8; // Authentic crisp 8x8 blocky Minecraft-style pixel art!
     const c = document.createElement('canvas');
     c.width = S;
     c.height = S;
@@ -94,151 +84,165 @@ export class SandboxRenderer {
     ctx.imageSmoothingEnabled = false;
     const rand = seededRand(id.charCodeAt(0) * 997 + id.charCodeAt(1) * 131 + variant * 79 + 17);
 
-    // Non-cube pixel art items (transparent silhouette)
+    // Non-cube items (transparent background)
     if (id === 'pickaxe') {
       const rows = [
-        '.....DDDDD..',
-        '...DDDDWWDD.',
-        '..DDWDD..DDD',
-        '.DD......BDD',
-        '........SBBD',
-        '.......SBS.D',
-        '......SBS..D',
-        '.....SBS....',
-        '....SBS.....',
-        '...SBS......',
-        '..SBS.......',
-        '.BBB........',
+        '...DDDD.',
+        '..DDWWDD',
+        '.DD...BD',
+        '.....SBD',
+        '....SB.D',
+        '...SB...',
+        '..SB....',
+        '.BB.....',
+      ];
+      drawMatrix(ctx, rows, { D: '#22D3D8', W: '#CCFFFF', B: '#0E5D66', S: '#916332' });
+      return c;
+    }
+
+    if (id === 'golden_apple') {
+      const rows = [
+        '....T...',
+        '...TTT..',
+        '.OOYYYY.',
+        'OWLYYGYO',
+        'OYYYYGGO',
+        'OYYYYGGO',
+        '.OYGGGO.',
+        '..OOOO..',
       ];
       drawMatrix(ctx, rows, {
-        D: '#22C7E0',
-        W: '#B8FAFF',
-        B: '#125F73',
-        S: '#9E6839',
+        T: '#6B421A',
+        O: '#7A4F04',
+        Y: '#FFD429',
+        W: '#FFFFFF',
+        L: '#FFF39E',
+        G: '#D6920A',
       });
-      // Slight crisp wood shade along handle edge
-      ctx.fillStyle = '#5E3A1D';
-      ctx.fillRect(2, 10, 1, 1);
-      ctx.fillRect(3, 9, 1, 1);
-      ctx.fillRect(4, 8, 1, 1);
-      ctx.fillRect(5, 7, 1, 1);
-      ctx.fillRect(6, 6, 1, 1);
-      ctx.fillRect(7, 5, 1, 1);
       return c;
     }
 
     if (id === 'villager_egg') {
       const rows = [
-        '....OOOO....',
-        '...OTLLTO...',
-        '..OTLLTTTO..',
-        '..OTTSSTTO..',
-        '.OTTSSTTTTO.',
-        '.OTTTTTSSSO.',
-        '.OOTTTTSSSO.',
-        '.OTTTTSSSTO.',
-        '.OSSTTTTTTO.',
-        '..OOSSTTSO..',
-        '..OTTTSTTO..',
-        '...OOOOOO...',
+        '..OOOO..',
+        '.OTLLTO.',
+        '.OTTSST.',
+        'OTTTTTTO',
+        'OTSSSTTO',
+        'OOTTTSSO',
+        '.OOTTSO.',
+        '..OOOO..',
+      ];
+      drawMatrix(ctx, rows, { O: '#2E1E18', T: '#7A5542', L: '#BD8B72', S: '#473026' });
+      return c;
+    }
+
+    if (id === 'zombie_egg') {
+      const rows = [
+        '..OOOO..',
+        '.OTGGTO.',
+        '.OTTSST.',
+        'OTGGTTTO',
+        'OTTTGGTO',
+        'OOGGTSSO',
+        '.OOTTSO.',
+        '..OOOO..',
+      ];
+      drawMatrix(ctx, rows, { O: '#0E3333', T: '#00AFAF', G: '#72A858', S: '#006B6B' });
+      return c;
+    }
+
+    if (id === 'iron_golem') {
+      const rows = [
+        '.OOOOOO.',
+        'OWWWWWWO',
+        'OWKWWKWO',
+        'OWWLLWWO',
+        'OODPPDOO',
+        'OWDWWGWO',
+        'OWO..OWO',
+        '.OO..OO.',
       ];
       drawMatrix(ctx, rows, {
-        O: '#362112',
-        T: '#A3764E',
-        L: '#C99C72',
-        S: '#573720',
+        O: '#4A463E',
+        W: '#E5DFD5',
+        K: '#2B2B2B',
+        L: '#A8A296',
+        D: '#B8B2A6',
+        P: '#D93B2B', // Red poppy!
+        G: '#5E8C3A', // Moss vine!
       });
       return c;
     }
 
     const def = MATERIALS[id];
-
-    // Base fill for square blocks
-    if (def.alpha && def.alpha < 1) {
-      ctx.globalAlpha = def.alpha;
-    }
+    if (def.alpha && def.alpha < 1) ctx.globalAlpha = def.alpha;
 
     if (id === 'grass') {
-      for (let y = 0; y < S; y++) {
-        for (let x = 0; x < S; x++) {
-          const n = rand();
-          const overhang = 3 + ((x + variant) % 3 === 0 ? 1 : 0) + ((x * 3 + variant) % 5 === 0 ? 1 : 0);
-          if (y < overhang) {
-            if (y === 0) ctx.fillStyle = n > 0.45 ? '#85D656' : '#6FBF45';
-            else if (y === overhang - 1) ctx.fillStyle = '#4A8E2E';
-            else ctx.fillStyle = n > 0.55 ? '#6FBF45' : n < 0.25 ? '#4E9932' : '#5EB03D';
-          } else {
-            ctx.fillStyle = n < 0.14 ? '#9C6F47' : n < 0.34 ? '#5D3D24' : n < 0.48 ? '#704B2E' : '#855A38';
-          }
-          ctx.fillRect(x, y, 1, 1);
-        }
+      const rows = [
+        'GGGGGGGG',
+        'GLLGGGGG',
+        'GGDGGDGG',
+        'DDDDDDDD',
+        'DDdDDPDD',
+        'dDDDDDDD',
+        'DDDddDDD',
+        'DDdDDDdD',
+      ];
+      drawMatrix(ctx, rows, {
+        G: '#71B83D',
+        L: '#8CE04E',
+        D: '#866043',
+        d: '#5E422C',
+        P: '#9E7352',
+      });
+      // Slight variant pixel overhang
+      if (variant % 2 === 0) {
+        ctx.fillStyle = '#5BA130';
+        ctx.fillRect(1, 3, 2, 1);
+        ctx.fillRect(6, 3, 1, 1);
+      } else {
+        ctx.fillStyle = '#5BA130';
+        ctx.fillRect(3, 3, 2, 1);
+        ctx.fillRect(0, 3, 1, 1);
       }
     } else if (id === 'dirt') {
       for (let y = 0; y < S; y++) {
         for (let x = 0; x < S; x++) {
           const n = rand();
-          ctx.fillStyle =
-            n < 0.12 ? '#A67A51' : n < 0.32 ? '#593A22' : n < 0.48 ? '#6E492C' : n < 0.62 ? '#91633F' : '#805736';
+          ctx.fillStyle = n < 0.16 ? '#9E7352' : n < 0.38 ? '#5E422C' : n < 0.56 ? '#735036' : '#866043';
           ctx.fillRect(x, y, 1, 1);
         }
       }
     } else if (id === 'stone') {
-      // Classic cobblestone-inspired crisp chiseled pixel pattern
-      const stoneRows = [
-        'LLMMMDLLMMMD',
-        'LMMMDDLMMDDD',
-        'MMDDDLMMMDLL',
-        'DDDMMLLMMMML',
-        'MMLLMMMMDLMM',
-        'MMLLLLMDLLMM',
-        'DDMMLLDDLMDD',
-        'LLDMMMDDDDMM',
-        'LLMMMMMDLLMM',
-        'MMMDLLMMMLDD',
-        'DDDDLLMMMMDD',
-        'DDLLMMMMDDDD',
+      const rows = [
+        'LLMMLLMM',
+        'LMMMDDMM',
+        'DDLLMMLL',
+        'LLMMMDLL',
+        'MMLLMMMD',
+        'DMMMLLDD',
+        'LLDDMMLL',
+        'MMDDLLMM',
       ];
-      drawMatrix(ctx, stoneRows, {
-        L: '#A4ABB3',
-        M: '#828891',
-        D: '#5B6068',
-      });
-      // Subtle variant flecks
-      for (let i = 0; i < 6; i++) {
-        ctx.fillStyle = i % 2 === 0 ? '#6C727A' : '#959CA6';
-        ctx.fillRect(Math.floor(rand() * S), Math.floor(rand() * S), 1, 1);
-      }
+      drawMatrix(ctx, rows, { L: '#9E9E9E', M: '#7F7F7F', D: '#5C5C5C' });
     } else if (id === 'wood') {
-      // Crisp horizontal oak planks with grain seams
-      const woodRows = [
-        'LLLLLLLLLLLD',
-        'LMMMMMMMMMMD',
-        'MMMMNMMMMMMM',
-        'DDDDDDDDDDDD',
-        'LLLLMDLLLLLL',
-        'MMMMMDMMMMMM',
-        'MMNMMDMMNMMM',
-        'DDDDDDDDDDDD',
-        'LLLLMLLLLLLD',
-        'MMMMLMMMMMMD',
-        'MMMMNMMMMMMM',
-        'DDDDDDDDDDDD',
+      const rows = [
+        'LLLLLLLD',
+        'MMMMMMMM',
+        'DDDLLDDD',
+        'MMMDMMMM',
+        'LLLDLLLL',
+        'DDDDDDDD',
+        'MMMMMMDM',
+        'DDDDDDDD',
       ];
-      drawMatrix(ctx, woodRows, {
-        L: '#D4A56E',
-        M: '#B58149',
-        N: '#9C6B38',
-        D: '#6E4621',
-      });
+      drawMatrix(ctx, rows, { L: '#C49F66', M: '#A2824E', D: '#6B522F' });
     } else if (id === 'leaves') {
       for (let y = 0; y < S; y++) {
         for (let x = 0; x < S; x++) {
-          const n = rand();
-          const checker = (x + y + variant) % 2 === 0;
-          if (checker && n > 0.65) ctx.fillStyle = '#74CC54';
-          else if (n < 0.25) ctx.fillStyle = '#26591D';
-          else if (n < 0.5) ctx.fillStyle = '#3B7D2C';
-          else ctx.fillStyle = '#53A63D';
+          const cCheck = (x + y + variant) % 2 === 0;
+          ctx.fillStyle = cCheck ? (rand() > 0.45 ? '#5BB53A' : '#3C8725') : '#235717';
           ctx.fillRect(x, y, 1, 1);
         }
       }
@@ -246,176 +250,113 @@ export class SandboxRenderer {
       for (let y = 0; y < S; y++) {
         for (let x = 0; x < S; x++) {
           const n = rand();
-          ctx.fillStyle =
-            n < 0.16 ? '#FAF0B8' : n < 0.4 ? '#D6B96E' : n < 0.58 ? '#C5A65A' : '#E7CA7E';
+          ctx.fillStyle = n < 0.2 ? '#EFE9C2' : n < 0.45 ? '#C7BE87' : '#DBD3A0';
           ctx.fillRect(x, y, 1, 1);
         }
       }
     } else if (id === 'water') {
-      for (let y = 0; y < S; y++) {
-        for (let x = 0; x < S; x++) {
-          const wave = (x + y + variant) % 5 === 0;
-          ctx.fillStyle = wave && y < 6 ? '#8AD0FF' : rand() < 0.3 ? '#2376C7' : '#3292E6';
-          ctx.fillRect(x, y, 1, 1);
-        }
-      }
+      const rows = [
+        'BBBBLLBB',
+        'BLLBBBBB',
+        'BBBBBBBB',
+        'DDBBBBLL',
+        'BBBBBBBB',
+        'BBLLBBDD',
+        'BBBBBBBB',
+        'BBBBDBBB',
+      ];
+      drawMatrix(ctx, rows, { B: '#2F6CE5', L: '#6AA4FF', D: '#2255BD' });
     } else if (id === 'glass') {
-      // Crisp bright frame + diagonal reflection streak
-      ctx.fillStyle = 'rgba(196, 244, 255, 0.45)';
+      ctx.fillStyle = 'rgba(200, 242, 255, 0.35)';
       ctx.fillRect(0, 0, S, S);
-      ctx.fillStyle = '#E6FAFF';
+      ctx.fillStyle = '#E8FAFF';
       ctx.fillRect(0, 0, S, 1);
       ctx.fillRect(0, S - 1, S, 1);
       ctx.fillRect(0, 0, 1, S);
       ctx.fillRect(S - 1, 0, 1, S);
-      // Glint pixels
       ctx.fillStyle = '#FFFFFF';
-      ctx.fillRect(2, 2, 1, 3);
-      ctx.fillRect(3, 2, 2, 1);
-      ctx.fillRect(8, 8, 2, 1);
-      ctx.fillRect(9, 7, 1, 1);
+      ctx.fillRect(2, 2, 1, 2);
+      ctx.fillRect(3, 2, 1, 1);
+      ctx.fillRect(5, 5, 1, 1);
     } else if (id === 'obsidian') {
-      // Authentic deep midnight purple-black volcanic crystal matrix
-      const obsRows = [
-        'BDDDDDDPPDDB',
-        'DDKKDDPPPDDD',
-        'DKKDDPPKDDPP',
-        'DDKDDPKDDDPL',
-        'PDDDDKKDDPPL',
-        'PPDDKKDDPPDD',
-        'LPPDDKDDKKDD',
-        'DDPPDDKKDDKD',
-        'KDDPPDDKDDKD',
-        'KKDDDDDDPPDD',
-        'DDDKKDDPPPDD',
-        'BDDDKKPPDDDB',
+      const rows = [
+        'KKKPPKKK',
+        'KKPPDKKK',
+        'KDDKKPPK',
+        'KKDKLPKK',
+        'PPKKKKDD',
+        'KKDDKPPK',
+        'KPPKKKDD',
+        'KKKKDDKK',
       ];
-      drawMatrix(ctx, obsRows, {
-        B: '#090512',
-        K: '#120A21',
-        D: '#1E1233',
-        P: '#3A2161',
-        L: '#633CA1',
-      });
+      drawMatrix(ctx, rows, { K: '#0F0B17', D: '#1E162B', P: '#3B275C', L: '#634494' });
     } else if (id === 'bedrock') {
-      // Unmistakable high-contrast interlocking grey/black/charcoal bedrock!
-      const bedRows = [
-        'BDGLDGBBBGLD',
-        'BBDLDGGDBBGL',
-        'GLBBDLDDGLBB',
-        'DGGBBDGBDLGG',
-        'LDDGBBBBDLDG',
-        'BBDDLGGLBBBD',
-        'GGLDDGBBGGDD',
-        'DGBBLDDGLBBD',
-        'LLDGBBDDGGLL',
-        'BBGLDGBBLDGG',
-        'DGGBBLDGBBBD',
-        'BBDGLLDGBLBB',
+      const rows = [
+        'BGDLBGBD',
+        'BBGLLBGG',
+        'GLBBDBBL',
+        'DGGLBGGL',
+        'BBDLGGDB',
+        'GGLBBDDL',
+        'DDBGGLLB',
+        'BLDGBBGD',
       ];
-      drawMatrix(ctx, bedRows, {
-        B: '#1B1B1B',
-        D: '#3B3B3B',
-        G: '#616161',
-        L: '#8C8C8C',
-      });
-      // Slight variant rotation/noise so adjacent bedrock tiles interlock naturally
-      for (let i = 0; i < 4 + variant; i++) {
-        ctx.fillStyle = i % 2 === 0 ? '#262626' : '#7A7A7A';
-        ctx.fillRect(Math.floor(rand() * S), Math.floor(rand() * S), 1, 1);
-      }
+      drawMatrix(ctx, rows, { B: '#1A1A1A', D: '#3B3B3B', G: '#5E5E5E', L: '#8A8A8A' });
     } else if (id === 'tnt') {
-      const tntRows = [
-        'RDRRRDRRRDRR',
-        'RLRRRLRRRLRR',
-        'RDRRRDRRRDRR',
-        'WWWWWWWWWWWW',
-        'WTWTNTNTWTWT',
-        'WWTWTNWTWTWW',
-        'WWTWTNWTWTWW',
-        'WWWWWWWWWWWW',
-        'RDRRRDRRRDRR',
-        'RLRRRLRRRLRR',
-        'RDRRRDRRRDRR',
-        'DDDDDDDDDDDD',
+      const rows = [
+        'RLRRLRRL',
+        'RLRRLRRL',
+        'WWWWWWWW',
+        'WTWTNTWW',
+        'WWTWTNWW',
+        'WWWWWWWW',
+        'RLRRLRRL',
+        'DRRDRRDR',
       ];
-      drawMatrix(ctx, tntRows, {
-        R: '#D93B2B',
-        L: '#F06A5B',
-        D: '#8C1F14',
-        W: '#F5EFE2',
-        T: '#1F120E',
-        N: '#F5EFE2',
-      });
-      // Clear crisp T-N-T center marks
-      ctx.fillStyle = '#F5EFE2';
-      ctx.fillRect(0, 4, S, 4);
-      ctx.fillStyle = '#1F120E';
-      // T
-      ctx.fillRect(1, 4, 3, 1);
-      ctx.fillRect(2, 4, 1, 3);
-      // N
-      ctx.fillRect(5, 4, 1, 3);
-      ctx.fillRect(6, 5, 1, 1);
-      ctx.fillRect(7, 4, 1, 3);
-      // T
-      ctx.fillRect(9, 4, 3, 1);
-      ctx.fillRect(10, 4, 1, 3);
+      drawMatrix(ctx, rows, { R: '#DB3B2A', L: '#F06A5A', D: '#962216', W: '#F2EDE2', T: '#1C1C1C', N: '#1C1C1C' });
+      // Crisp tiny white gap so TNT reads cleanly at 8x8
+      ctx.fillStyle = '#F2EDE2';
+      ctx.fillRect(0, 2, S, 4);
+      ctx.fillStyle = '#141414';
+      ctx.fillRect(1, 3, 2, 1);
+      ctx.fillRect(1, 3, 1, 2);
+      ctx.fillRect(3, 3, 2, 2);
+      ctx.fillRect(6, 3, 2, 1);
+      ctx.fillRect(6, 3, 1, 2);
     } else if (id === 'lava') {
-      const lavaRows = [
-        'OOYYYOOORROO',
-        'OYYYYYOOROOO',
-        'RRROOYYYYOOR',
-        'DRRROOYYOORR',
-        'OORROOOOYYYO',
-        'YYYOOORRYYYR',
-        'YYOOORROOYOO',
-        'OOORROOOORRO',
-        'OYYYYOORRRDD',
-        'OYYYOORROOYY',
-        'RRROOOORROYY',
-        'DDROORROOYYO',
+      const rows = [
+        'OYYOORRO',
+        'OYYOOORO',
+        'RROOYYYO',
+        'OOORROYO',
+        'YYYOOORR',
+        'OYOORROO',
+        'OORROYYY',
+        'DDORROYY',
       ];
-      drawMatrix(ctx, lavaRows, {
-        Y: '#FFE24F',
-        O: '#FF7E14',
-        R: '#D9380B',
-        D: '#871E04',
-      });
+      drawMatrix(ctx, rows, { Y: '#FFE047', O: '#FF7D14', R: '#D6350B', D: '#871E04' });
     } else if (id === 'diamond') {
-      const diaRows = [
-        'BBBBBBBBBBBB',
-        'BWWLLLLLLCCB',
-        'BWWLCCCCCCDB',
-        'BLWCCCCCCDCB',
-        'BLCCLLLCCDCB',
-        'BLCLLLLLCDCB',
-        'BLCCLLLCCDCB',
-        'BLCCCCCCCDCB',
-        'BCCCCCCCCDDB',
-        'BCCCCDDDDDDB',
-        'BCDDDDDDDDDB',
-        'BBBBBBBBBBBB',
+      const rows = [
+        'BBBBBBBB',
+        'BWWLLCCB',
+        'BWCCCCDB',
+        'BLCLLCDB',
+        'BLCLLCDB',
+        'BCCCCDDB',
+        'BCDDDDDB',
+        'BBBBBBBB',
       ];
-      drawMatrix(ctx, diaRows, {
-        W: '#FFFFFF',
-        L: '#9DF7FF',
-        C: '#3CD0E8',
-        D: '#1B94AD',
-        B: '#125F73',
-      });
+      drawMatrix(ctx, rows, { W: '#FFFFFF', L: '#9BF7F5', C: '#48E0DC', D: '#209E9A', B: '#146966' });
     }
 
-    // Crisp outer dark border on solid square blocks for sharp figure-ground separation
+    // Crisp pure blocky outline (zero soft blur!)
     ctx.globalAlpha = 1;
-    if (id !== 'water' && id !== 'glass') {
-      ctx.strokeStyle = def.border;
-      ctx.lineWidth = 1;
-      ctx.strokeRect(0.5, 0.5, S - 1, S - 1);
-    } else if (id === 'water') {
-      ctx.strokeStyle = 'rgba(20, 75, 130, 0.45)';
-      ctx.lineWidth = 1;
-      ctx.strokeRect(0.5, 0.5, S - 1, S - 1);
+    if (id !== 'glass' && id !== 'water') {
+      ctx.fillStyle = def.border;
+      ctx.fillRect(0, 0, S, 0.7);
+      ctx.fillRect(0, S - 0.7, S, 0.7);
+      ctx.fillRect(0, 0, 0.7, S);
+      ctx.fillRect(S - 0.7, 0, 0.7, S);
     }
 
     return c;
@@ -423,14 +364,18 @@ export class SandboxRenderer {
 
   render(
     ctx: CanvasRenderingContext2D,
-    width: number,
-    height: number,
+    viewW: number,
+    viewH: number,
+    worldW: number,
+    camX: number,
     floorY: number,
     baseSize: number,
     time: number,
     timeOfDay: TimeOfDay,
+    rainOn: boolean,
     boxes: PixelBox[],
-    villagers: Villager[],
+    mobs: Mob[],
+    rain: RainDrop[],
     particles: Particle[],
     clouds: Cloud[],
     stars: Star[],
@@ -441,43 +386,31 @@ export class SandboxRenderer {
     shakeY: number,
     selectedMat: MaterialId
   ): void {
-    // CRITICAL: Keep pixel art razor-sharp across every draw call!
     ctx.imageSmoothingEnabled = false;
-
     ctx.save();
-    // 1. Sky gradient
-    this.drawSky(ctx, width, height, floorY, time, timeOfDay, clouds, stars);
 
-    // Apply micro screen shake to world
-    ctx.translate(Math.round(shakeX), Math.round(shakeY));
+    // 1. Flat blocky Minecraft-inspired sky
+    this.drawSky(ctx, viewW, viewH, floorY, time, timeOfDay, rainOn, clouds, stars, camX);
 
-    // 2. Ground strata beneath floor line
-    this.drawGround(ctx, width, height, floorY, baseSize, timeOfDay);
+    // Camera translate into expanded world
+    ctx.save();
+    ctx.translate(Math.round(-camX + shakeX), Math.round(shakeY));
 
-    // 3. Soft glow halos for lava, diamond, burning, TNT fuse
-    for (let i = 0; i < boxes.length; i++) {
-      const b = boxes[i];
-      if (b.mat === 'lava' || b.mat === 'diamond' || b.burn > 0 || b.fuse > 0 || b.mat === 'obsidian') {
-        const radius = b.fuse > 0 ? b.size * 2.0 : b.mat === 'obsidian' ? b.size * 1.1 : b.size * 1.4;
-        ctx.fillStyle =
-          b.fuse > 0
-            ? 'rgba(255, 195, 70, 0.36)'
-            : b.mat === 'diamond'
-              ? 'rgba(86, 224, 245, 0.22)'
-              : b.mat === 'obsidian'
-                ? 'rgba(98, 59, 158, 0.16)'
-                : 'rgba(255, 110, 24, 0.26)';
-        ctx.beginPath();
-        ctx.arc(b.x, b.y, radius, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    }
+    // 2. Crisp ground strata across full expanded world width
+    this.drawGround(ctx, worldW, viewH, floorY, baseSize, timeOfDay);
 
-    // 4. Tiny Box Pixels (crisp nearest-neighbor rendering!)
+    // Subtle wooden world-border fence posts at far left/right edges
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.16)';
+    ctx.fillRect(0, 0, 4, floorY);
+    ctx.fillRect(worldW - 4, 0, 4, floorY);
+
+    // 3. Tiny Box Pixels (razor-sharp nearest-neighbor!)
     ctx.imageSmoothingEnabled = false;
     const nightTint = timeOfDay === 'night';
+    const rainTint = rainOn && !nightTint;
     for (let i = 0; i < boxes.length; i++) {
       const b = boxes[i];
+      if (b.x + b.half < camX - 30 || b.x - b.half > camX + viewW + 30) continue;
       const sprite = this.spriteCache.get(`${b.mat}_${b.variant}`);
       if (!sprite) continue;
 
@@ -488,66 +421,64 @@ export class SandboxRenderer {
 
       ctx.save();
       ctx.translate(drawX, drawY);
-      if (Math.abs(b.angle) > 0.02) {
-        ctx.rotate(b.angle);
-      }
-
-      if (b.grabbedBy !== null) {
-        ctx.scale(1.12, 1.12);
-      }
-
+      if (Math.abs(b.angle) > 0.02) ctx.rotate(b.angle);
+      if (b.grabbedBy !== null) ctx.scale(1.1, 1.1);
       if (b.life !== undefined && b.maxLife !== undefined) {
         ctx.globalAlpha = Math.max(0, b.life / b.maxLife);
+      }
+
+      // Pure blocky glow square for lava (no soft blurry circles!)
+      if (b.mat === 'lava') {
+        ctx.fillStyle = 'rgba(255, 130, 20, 0.22)';
+        ctx.fillRect(-half - 3, -half - 3, s + 6, s + 6);
       }
 
       ctx.imageSmoothingEnabled = false;
       ctx.drawImage(sprite, -half, -half, s, s);
 
-      // Progressive mining crack overlay from Pickaxe strikes!
       if (b.damage >= 1 && b.damage <= 2) {
         const crack = this.crackCache[b.damage - 1];
-        if (crack) {
-          ctx.drawImage(crack, -half, -half, s, s);
-        }
+        if (crack) ctx.drawImage(crack, -half, -half, s, s);
       }
 
-      // Brief impact flash on hit
       if (b.damageFlash > 0) {
         ctx.fillStyle = b.mat === 'bedrock' ? 'rgba(200, 220, 255, 0.55)' : 'rgba(255, 255, 255, 0.65)';
         ctx.fillRect(-half, -half, s, s);
       }
 
-      // Fuse blink highlight for TNT
       if (b.fuse > 0 && Math.sin(b.fuse * 26) > 0) {
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.8)';
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
         ctx.fillRect(-half, -half, s, s);
       }
 
-      // Fire overlay for burning wood/leaves
       if (b.burn > 0) {
         ctx.fillStyle = Math.sin(time * 24 + b.id) > 0 ? 'rgba(255, 160, 20, 0.55)' : 'rgba(235, 70, 20, 0.45)';
         ctx.fillRect(-half, -half, s, s);
       }
 
-      // Crisp selection outline when held
       if (b.grabbedBy !== null) {
-        ctx.strokeStyle = 'rgba(255, 255, 255, 0.94)';
-        ctx.lineWidth = 1.6;
+        ctx.strokeStyle = '#FFFFFF';
+        ctx.lineWidth = 1.5;
         ctx.strokeRect(-half - 1, -half - 1, s + 2, s + 2);
-      } else if (nightTint && b.mat !== 'lava' && b.mat !== 'diamond') {
-        ctx.fillStyle = 'rgba(18, 28, 56, 0.22)';
+      } else if (nightTint && b.mat !== 'lava' && b.mat !== 'diamond' && b.mat !== 'golden_apple') {
+        ctx.fillStyle = 'rgba(12, 20, 42, 0.24)';
+        ctx.fillRect(-half, -half, s, s);
+      } else if (rainTint && b.mat !== 'lava') {
+        ctx.fillStyle = 'rgba(30, 50, 76, 0.1)';
         ctx.fillRect(-half, -half, s, s);
       }
 
       ctx.restore();
     }
 
-    // 5. Pixel Villagers!
-    for (let i = 0; i < villagers.length; i++) {
-      this.drawVillager(ctx, villagers[i], nightTint);
+    // 4. Pixel Mobs (Villagers, Zombies, Iron Golems!)
+    for (let i = 0; i < mobs.length; i++) {
+      const m = mobs[i];
+      if (m.x + m.w < camX - 40 || m.x - m.w > camX + viewW + 40) continue;
+      this.drawMob(ctx, m, time, nightTint);
     }
 
-    // 6. Particles
+    // 5. Crisp square particles
     for (let i = 0; i < particles.length; i++) {
       const p = particles[i];
       const alpha = Math.max(0, (p.life / p.maxLife) * p.alpha);
@@ -556,58 +487,66 @@ export class SandboxRenderer {
       if (p.shape === 'ring') {
         const progress = 1 - p.life / p.maxLife;
         ctx.strokeStyle = p.color;
-        ctx.lineWidth = Math.max(1.5, (1 - progress) * 5);
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, p.size * (0.3 + progress * 1.4), 0, Math.PI * 2);
-        ctx.stroke();
+        ctx.lineWidth = Math.max(2, (1 - progress) * 4);
+        const rs = Math.round(p.size * (0.3 + progress * 1.2));
+        ctx.strokeRect(Math.round(p.x - rs * 0.5), Math.round(p.y - rs * 0.5), rs, rs);
       } else {
-        ctx.translate(p.x, p.y);
-        ctx.rotate(p.rotation);
         ctx.fillStyle = p.color;
-        ctx.fillRect(-p.size * 0.5, -p.size * 0.5, p.size, p.size);
+        const ps = Math.max(2, Math.round(p.size));
+        ctx.fillRect(Math.round(p.x - ps * 0.5), Math.round(p.y - ps * 0.5), ps, ps);
       }
       ctx.restore();
     }
 
-    // 7. Pointer grab tether & tool cursors
+    // 6. Rain streaks (pure crisp pixel vertical-slanted lines!)
+    if (rainOn) {
+      ctx.fillStyle = 'rgba(186, 224, 255, 0.65)';
+      for (let i = 0; i < rain.length; i++) {
+        const r = rain[i];
+        ctx.fillRect(Math.round(r.x), Math.round(r.y), 2, Math.round(r.len));
+      }
+    }
+
+    // 7. Pointer grab tether & tool cursor
     pointers.forEach((p) => {
       if (!p.isDown) return;
       if (tool === 'grab') {
-        const heldTotal = p.grabbedIds.length + p.grabbedVillagerIds.length;
+        const heldTotal = p.grabbedIds.length + p.grabbedMobIds.length;
         if (heldTotal > 0) {
           ctx.save();
-          ctx.strokeStyle = 'rgba(255, 255, 255, 0.8)';
+          ctx.strokeStyle = '#FFFFFF';
           ctx.lineWidth = 2;
-          ctx.setLineDash([5, 5]);
+          ctx.setLineDash([4, 4]);
           ctx.beginPath();
-          ctx.arc(p.x, p.y, brushRadius * 0.65, 0, Math.PI * 2);
+          ctx.arc(p.x, p.y, brushRadius * 0.62, 0, Math.PI * 2);
           ctx.stroke();
           ctx.setLineDash([]);
 
           const speed = Math.hypot(p.vx, p.vy);
           if (speed > 260) {
-            const len = Math.min(72, speed * 0.065);
+            const len = Math.min(68, speed * 0.062);
             const nx = p.vx / speed;
             const ny = p.vy / speed;
-            ctx.strokeStyle = 'rgba(255, 255, 255, 0.88)';
+            ctx.strokeStyle = '#FFFFFF';
             ctx.lineWidth = 2.5;
             ctx.beginPath();
             ctx.moveTo(p.x, p.y);
             ctx.lineTo(p.x + nx * len, p.y + ny * len);
             ctx.stroke();
-            ctx.fillStyle = 'rgba(255, 255, 255, 0.95)';
-            ctx.beginPath();
-            ctx.arc(p.x + nx * len, p.y + ny * len, 3.5, 0, Math.PI * 2);
-            ctx.fill();
+            ctx.fillStyle = '#FFFFFF';
+            ctx.fillRect(Math.round(p.x + nx * len - 3), Math.round(p.y + ny * len - 3), 6, 6);
           }
           ctx.restore();
         } else {
           ctx.save();
-          ctx.strokeStyle = 'rgba(255, 255, 255, 0.5)';
+          ctx.strokeStyle = 'rgba(255,255,255,0.55)';
           ctx.lineWidth = 1.6;
-          ctx.beginPath();
-          ctx.arc(p.x, p.y, brushRadius, 0, Math.PI * 2);
-          ctx.stroke();
+          ctx.strokeRect(
+            Math.round(p.x - brushRadius * 0.6),
+            Math.round(p.y - brushRadius * 0.6),
+            Math.round(brushRadius * 1.2),
+            Math.round(brushRadius * 1.2)
+          );
           ctx.restore();
         }
       } else if (tool === 'build') {
@@ -615,122 +554,172 @@ export class SandboxRenderer {
         ctx.strokeStyle = MATERIALS[selectedMat].top;
         ctx.fillStyle = `${MATERIALS[selectedMat].base}33`;
         ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, Math.max(baseSize * 0.65, brushRadius * 0.55), 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
+        const s = Math.round(baseSize);
+        ctx.fillRect(Math.round(p.x - s * 0.5), Math.round(p.y - s * 0.5), s, s);
+        ctx.strokeRect(Math.round(p.x - s * 0.5), Math.round(p.y - s * 0.5), s, s);
         ctx.restore();
       } else if (tool === 'erase') {
         ctx.save();
-        ctx.strokeStyle = 'rgba(239, 68, 68, 0.88)';
-        ctx.fillStyle = 'rgba(239, 68, 68, 0.14)';
+        ctx.strokeStyle = '#EF4444';
+        ctx.fillStyle = 'rgba(239, 68, 68, 0.16)';
         ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, brushRadius, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
+        const s = Math.round(brushRadius * 1.4);
+        ctx.fillRect(Math.round(p.x - s * 0.5), Math.round(p.y - s * 0.5), s, s);
+        ctx.strokeRect(Math.round(p.x - s * 0.5), Math.round(p.y - s * 0.5), s, s);
         ctx.restore();
       }
     });
 
     ctx.restore();
+    ctx.restore();
   }
 
-  private drawVillager(ctx: CanvasRenderingContext2D, v: Villager, nightTint: boolean): void {
-    const robeMain = v.robeVariant === 0 ? '#7E5434' : v.robeVariant === 1 ? '#576B3E' : '#6A3F7A';
-    const robeTrim = v.robeVariant === 0 ? '#5C3A21' : v.robeVariant === 1 ? '#3B4A28' : '#4B2A59';
-    const skin = '#D9A782';
-    const skinShade = '#B88460';
-
-    const px = Math.max(1.5, v.w / 8);
-    const legSwing = v.grounded && Math.abs(v.vx) > 6 ? Math.sin(v.walkPhase * 9) * px * 1.1 : 0;
+  private drawMob(ctx: CanvasRenderingContext2D, m: Mob, time: number, nightTint: boolean): void {
+    const px = Math.max(1.5, m.w / 8);
+    const legSwing = m.grounded && Math.abs(m.vx) > 6 ? Math.sin(m.walkPhase * 9) * px * 1.2 : 0;
 
     ctx.save();
-    ctx.translate(Math.round(v.x), Math.round(v.y));
+    ctx.translate(Math.round(m.x), Math.round(m.y));
+    if (m.grabbedBy !== null) ctx.scale(1.1, 1.1);
+    ctx.scale(m.facing, 1);
 
-    // Tiny soft ground contact shadow
-    if (v.grounded) {
-      ctx.fillStyle = 'rgba(15, 23, 42, 0.22)';
-      ctx.fillRect(-v.w * 0.45, v.h * 0.48 - 1, v.w * 0.9, 3);
+    if (m.kind === 'villager') {
+      const robe = m.variant === 0 ? '#7E5434' : m.variant === 1 ? '#576B3E' : '#6A3F7A';
+      const trim = m.variant === 0 ? '#5C3A21' : m.variant === 1 ? '#3B4A28' : '#4B2A59';
+      // Legs
+      ctx.fillStyle = '#3B281B';
+      ctx.fillRect(-px * 2.2 + legSwing, m.h * 0.26, px * 2.1, m.h * 0.24);
+      ctx.fillRect(px * 0.2 - legSwing, m.h * 0.26, px * 2.1, m.h * 0.24);
+      // Robe
+      ctx.fillStyle = robe;
+      ctx.fillRect(-px * 3.1, -m.h * 0.14, px * 6.2, m.h * 0.44);
+      ctx.fillStyle = trim;
+      ctx.fillRect(-px * 3.1, m.h * 0.2, px * 6.2, px * 1.2);
+      ctx.strokeStyle = '#24170F';
+      ctx.lineWidth = 1.2;
+      ctx.strokeRect(-px * 3.1, -m.h * 0.14, px * 6.2, m.h * 0.44);
+      // Folded arms
+      ctx.fillStyle = trim;
+      ctx.fillRect(-px * 2.1, -m.h * 0.02, px * 4.6, px * 2.0);
+      ctx.strokeRect(-px * 2.1, -m.h * 0.02, px * 4.6, px * 2.0);
+      // Tall villager head
+      const hw = px * 5.8;
+      const hh = m.h * 0.42;
+      const hy = -m.h * 0.5;
+      ctx.fillStyle = '#D9A782';
+      ctx.fillRect(-hw * 0.5, hy, hw, hh);
+      ctx.fillStyle = '#B88460';
+      ctx.fillRect(-hw * 0.5, hy + hh - px, hw, px);
+      ctx.strokeRect(-hw * 0.5, hy, hw, hh);
+      // Unibrow + emerald eyes
+      ctx.fillStyle = '#3D2616';
+      ctx.fillRect(-px * 1.6, hy + px * 2.0, px * 4.2, px * 0.9);
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillRect(-px * 0.9, hy + px * 2.9, px * 1.5, px * 1.1);
+      ctx.fillRect(px * 1.2, hy + px * 2.9, px * 1.4, px * 1.1);
+      ctx.fillStyle = '#1E824C';
+      ctx.fillRect(-px * 0.1, hy + px * 2.9, px * 0.8, px * 1.1);
+      ctx.fillRect(px * 1.8, hy + px * 2.9, px * 0.8, px * 1.1);
+      // Big villager nose
+      ctx.fillStyle = '#C9936D';
+      ctx.fillRect(px * 0.9, hy + px * 3.7, px * 1.8, px * 2.5);
+      ctx.strokeRect(px * 0.9, hy + px * 3.7, px * 1.8, px * 2.5);
+    } else if (m.kind === 'zombie') {
+      // Iconic blue pants
+      ctx.fillStyle = '#2B3E8C';
+      ctx.fillRect(-px * 2.2 + legSwing, m.h * 0.24, px * 2.1, m.h * 0.26);
+      ctx.fillRect(px * 0.2 - legSwing, m.h * 0.24, px * 2.1, m.h * 0.26);
+      // Classic teal shirt
+      ctx.fillStyle = '#009E9E';
+      ctx.fillRect(-px * 2.9, -m.h * 0.16, px * 5.8, m.h * 0.42);
+      ctx.strokeStyle = '#0B3636';
+      ctx.lineWidth = 1.2;
+      ctx.strokeRect(-px * 2.9, -m.h * 0.16, px * 5.8, m.h * 0.42);
+      // Outstretched zombie arm!
+      ctx.fillStyle = '#5D8C47';
+      ctx.fillRect(px * 0.2, -m.h * 0.12, px * 5.2, px * 2.0);
+      ctx.strokeRect(px * 0.2, -m.h * 0.12, px * 5.2, px * 2.0);
+      // Square green zombie head
+      const hw = px * 5.8;
+      const hh = m.h * 0.36;
+      const hy = -m.h * 0.5;
+      ctx.fillStyle = '#5D8C47';
+      ctx.fillRect(-hw * 0.5, hy, hw, hh);
+      ctx.fillStyle = '#477035';
+      ctx.fillRect(-hw * 0.5, hy, hw, px * 1.3);
+      ctx.strokeRect(-hw * 0.5, hy, hw, hh);
+      // Hollow dark eyes
+      ctx.fillStyle = '#1D2E15';
+      ctx.fillRect(-px * 0.4, hy + px * 2.6, px * 1.4, px * 1.1);
+      ctx.fillRect(px * 1.6, hy + px * 2.6, px * 1.3, px * 1.1);
+    } else {
+      // IRON GOLEM! Huge chunky white-iron protector
+      const gp = m.w / 10;
+      const gSwing = m.grounded && Math.abs(m.vx) > 5 ? Math.sin(m.walkPhase * 7) * gp * 1.3 : 0;
+      // Thick legs
+      ctx.fillStyle = '#C9C3B8';
+      ctx.fillRect(-gp * 3.2 + gSwing, m.h * 0.22, gp * 2.8, m.h * 0.28);
+      ctx.fillRect(gp * 0.6 - gSwing, m.h * 0.22, gp * 2.8, m.h * 0.28);
+      ctx.strokeStyle = '#4A463E';
+      ctx.lineWidth = 1.4;
+      ctx.strokeRect(-gp * 3.2 + gSwing, m.h * 0.22, gp * 2.8, m.h * 0.28);
+      ctx.strokeRect(gp * 0.6 - gSwing, m.h * 0.22, gp * 2.8, m.h * 0.28);
+      // Broad armored torso
+      ctx.fillStyle = '#E5DFD5';
+      ctx.fillRect(-gp * 4.5, -m.h * 0.22, gp * 9.0, m.h * 0.46);
+      ctx.strokeRect(-gp * 4.5, -m.h * 0.22, gp * 9.0, m.h * 0.46);
+      // Green vine pixels on chest
+      ctx.fillStyle = '#5E8C3A';
+      ctx.fillRect(-gp * 3.8, -m.h * 0.16, gp * 2.4, gp * 1.4);
+      ctx.fillRect(gp * 1.6, m.h * 0.04, gp * 2.2, gp * 2.2);
+      // Red poppy accent
+      ctx.fillStyle = '#D93B2B';
+      ctx.fillRect(-gp * 1.0, -m.h * 0.02, gp * 1.5, gp * 1.5);
+      // Massive hanging golem arm (swings upward during attack!)
+      const armUp = m.attackCooldown > 0.45 ? -gp * 5.2 : 0;
+      ctx.fillStyle = '#D9D3C7';
+      ctx.fillRect(gp * 1.8, -m.h * 0.18 + armUp, gp * 2.8, m.h * 0.56);
+      ctx.strokeRect(gp * 1.8, -m.h * 0.18 + armUp, gp * 2.8, m.h * 0.56);
+      // Tall golem head
+      const hw = gp * 5.8;
+      const hh = m.h * 0.3;
+      const hy = -m.h * 0.5;
+      ctx.fillStyle = '#EBE6DC';
+      ctx.fillRect(-hw * 0.5, hy, hw, hh);
+      ctx.strokeRect(-hw * 0.5, hy, hw, hh);
+      // Heavy brow & eyes
+      ctx.fillStyle = '#6E685E';
+      ctx.fillRect(-hw * 0.5, hy + gp * 1.6, hw, gp * 1.0);
+      ctx.fillStyle = '#2B2B2B';
+      ctx.fillRect(gp * 0.0, hy + gp * 2.7, gp * 1.1, gp * 1.0);
+      ctx.fillRect(gp * 1.9, hy + gp * 2.7, gp * 1.0, gp * 1.0);
+      // Big stone nose
+      ctx.fillStyle = '#BEB8AC';
+      ctx.fillRect(gp * 1.3, hy + gp * 3.1, gp * 1.4, gp * 2.4);
+      ctx.strokeRect(gp * 1.3, hy + gp * 3.1, gp * 1.4, gp * 2.4);
     }
 
-    if (v.grabbedBy !== null) {
-      ctx.scale(1.1, 1.1);
-    }
-
-    ctx.scale(v.facing, 1);
-
-    // Legs
-    ctx.fillStyle = '#3B281B';
-    ctx.fillRect(-px * 2.2 + legSwing, v.h * 0.26, px * 2.1, v.h * 0.24);
-    ctx.fillRect(px * 0.2 - legSwing, v.h * 0.26, px * 2.1, v.h * 0.24);
-
-    // Robe body
-    ctx.fillStyle = robeMain;
-    ctx.fillRect(-px * 3.1, -v.h * 0.14, px * 6.2, v.h * 0.44);
-    ctx.fillStyle = robeTrim;
-    ctx.fillRect(-px * 3.1, v.h * 0.2, px * 6.2, px * 1.2);
-    // Crisp body outline
-    ctx.strokeStyle = '#24170F';
-    ctx.lineWidth = 1.2;
-    ctx.strokeRect(-px * 3.1, -v.h * 0.14, px * 6.2, v.h * 0.44);
-
-    // Folded villager arms across chest
-    ctx.fillStyle = robeTrim;
-    ctx.fillRect(-px * 2.2, -v.h * 0.02, px * 4.8, px * 2.1);
-    ctx.strokeRect(-px * 2.2, -v.h * 0.02, px * 4.8, px * 2.1);
-
-    // Tall iconic villager head
-    const headW = px * 5.8;
-    const headH = v.h * 0.42;
-    const headY = -v.h * 0.5;
-    ctx.fillStyle = skin;
-    ctx.fillRect(-headW * 0.5, headY, headW, headH);
-    ctx.fillStyle = skinShade;
-    ctx.fillRect(-headW * 0.5, headY + headH - px * 1.1, headW, px * 1.1);
-    ctx.strokeRect(-headW * 0.5, headY, headW, headH);
-
-    // Iconic unibrow
-    ctx.fillStyle = '#3D2616';
-    ctx.fillRect(-px * 1.6, headY + px * 2.1, px * 4.2, px * 0.9);
-
-    // Emerald eyes
-    ctx.fillStyle = '#FFFFFF';
-    ctx.fillRect(-px * 0.9, headY + px * 3.0, px * 1.5, px * 1.1);
-    ctx.fillRect(px * 1.3, headY + px * 3.0, px * 1.4, px * 1.1);
-    ctx.fillStyle = '#1E824C';
-    ctx.fillRect(-px * 0.1, headY + px * 3.0, px * 0.8, px * 1.1);
-    ctx.fillRect(px * 1.9, headY + px * 3.0, px * 0.8, px * 1.1);
-
-    // Iconic big villager nose!
-    ctx.fillStyle = '#C9936D';
-    ctx.fillRect(px * 0.9, headY + px * 3.8, px * 1.8, px * 2.6);
-    ctx.strokeStyle = '#6B462D';
-    ctx.lineWidth = 1;
-    ctx.strokeRect(px * 0.9, headY + px * 3.8, px * 1.8, px * 2.6);
-
-    // Brief red hurt flash when damaged!
-    if (v.hurtTimer > 0) {
-      ctx.fillStyle = 'rgba(239, 68, 68, 0.56)';
-      ctx.fillRect(-headW * 0.5, headY, headW, v.h);
-    } else if (v.burn > 0) {
-      ctx.fillStyle = 'rgba(255, 130, 20, 0.45)';
-      ctx.fillRect(-headW * 0.5, headY, headW, v.h);
+    if (m.hurtTimer > 0) {
+      ctx.fillStyle = 'rgba(239, 68, 68, 0.55)';
+      ctx.fillRect(-m.w * 0.5, -m.h * 0.5, m.w, m.h);
+    } else if (m.burn > 0) {
+      ctx.fillStyle = Math.sin(time * 22 + m.id) > 0 ? 'rgba(255, 140, 20, 0.55)' : 'rgba(235, 65, 20, 0.45)';
+      ctx.fillRect(-m.w * 0.5, -m.h * 0.5, m.w, m.h);
     } else if (nightTint) {
-      ctx.fillStyle = 'rgba(18, 28, 56, 0.2)';
-      ctx.fillRect(-headW * 0.5, headY, headW, v.h);
+      ctx.fillStyle = 'rgba(12, 20, 42, 0.22)';
+      ctx.fillRect(-m.w * 0.5, -m.h * 0.5, m.w, m.h);
     }
 
     ctx.restore();
 
-    // Compact health bar above villager only when damaged!
-    if (v.hp < v.maxHp) {
-      const bw = Math.max(22, v.w * 1.15);
+    // Compact health bar shown only when hurt
+    if (m.hp < m.maxHp) {
+      const bw = Math.max(22, m.w * 1.05);
       const bh = 4;
-      const bx = Math.round(v.x - bw * 0.5);
-      const by = Math.round(v.y - v.h * 0.5 - 10);
-      const ratio = Math.max(0, v.hp / v.maxHp);
-      ctx.fillStyle = 'rgba(15, 23, 42, 0.72)';
+      const bx = Math.round(m.x - bw * 0.5);
+      const by = Math.round(m.y - m.h * 0.5 - 9);
+      const ratio = Math.max(0, m.hp / m.maxHp);
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.78)';
       ctx.fillRect(bx - 1, by - 1, bw + 2, bh + 2);
       ctx.fillStyle = ratio > 0.5 ? '#22C55E' : ratio > 0.25 ? '#F59E0B' : '#EF4444';
       ctx.fillRect(bx, by, Math.round(bw * ratio), bh);
@@ -739,151 +728,129 @@ export class SandboxRenderer {
 
   private drawSky(
     ctx: CanvasRenderingContext2D,
-    width: number,
-    height: number,
+    viewW: number,
+    viewH: number,
     floorY: number,
     time: number,
     timeOfDay: TimeOfDay,
+    rainOn: boolean,
     clouds: Cloud[],
-    stars: Star[]
+    stars: Star[],
+    camX: number
   ): void {
-    const grad = ctx.createLinearGradient(0, 0, 0, floorY);
+    // Classic flat banded Minecraft sky colors (no realistic hazy gradients)
     if (timeOfDay === 'day') {
-      grad.addColorStop(0, '#5A9BE0');
-      grad.addColorStop(0.55, '#8EC5F2');
-      grad.addColorStop(1, '#DCEEFF');
+      ctx.fillStyle = rainOn ? '#5B748F' : '#78A7FF';
+      ctx.fillRect(0, 0, viewW, viewH);
+      ctx.fillStyle = rainOn ? '#6B829C' : '#96BEFF';
+      ctx.fillRect(0, Math.round(floorY * 0.55), viewW, Math.round(floorY * 0.45));
     } else if (timeOfDay === 'sunset') {
-      grad.addColorStop(0, '#364170');
-      grad.addColorStop(0.45, '#B85D78');
-      grad.addColorStop(0.82, '#F09D65');
-      grad.addColorStop(1, '#FFE0A3');
+      ctx.fillStyle = rainOn ? '#434A63' : '#6A5B8E';
+      ctx.fillRect(0, 0, viewW, viewH);
+      ctx.fillStyle = rainOn ? '#585F78' : '#C97B63';
+      ctx.fillRect(0, Math.round(floorY * 0.45), viewW, Math.round(floorY * 0.3));
+      ctx.fillStyle = rainOn ? '#68718A' : '#F2B56B';
+      ctx.fillRect(0, Math.round(floorY * 0.75), viewW, Math.round(floorY * 0.25));
     } else {
-      grad.addColorStop(0, '#0E172E');
-      grad.addColorStop(0.6, '#1B2A4A');
-      grad.addColorStop(1, '#2B3E63');
+      ctx.fillStyle = rainOn ? '#0D1321' : '#0E1426';
+      ctx.fillRect(0, 0, viewW, viewH);
+      ctx.fillStyle = rainOn ? '#141D30' : '#182442';
+      ctx.fillRect(0, Math.round(floorY * 0.6), viewW, Math.round(floorY * 0.4));
     }
-    ctx.fillStyle = grad;
-    ctx.fillRect(0, 0, width, height);
 
-    if (timeOfDay === 'night' || timeOfDay === 'sunset') {
-      const starAlpha = timeOfDay === 'night' ? 0.9 : 0.25;
+    if ((timeOfDay === 'night' || timeOfDay === 'sunset') && !rainOn) {
       for (let i = 0; i < stars.length; i++) {
         const s = stars[i];
         const tw = 0.55 + 0.45 * Math.sin(time * 2.2 + s.twinklePhase);
-        ctx.fillStyle = `rgba(255, 250, 224, ${tw * starAlpha})`;
-        ctx.fillRect(Math.round(s.x * width), Math.round(s.y * floorY), s.size, s.size);
+        ctx.fillStyle = `rgba(255, 255, 255, ${tw * (timeOfDay === 'night' ? 0.9 : 0.3)})`;
+        ctx.fillRect(Math.round(s.x * viewW), Math.round(s.y * floorY), s.size, s.size);
       }
     }
 
-    const orbX = Math.round(width * 0.8);
-    const orbY = Math.round(timeOfDay === 'sunset' ? floorY * 0.48 : floorY * 0.2);
-    const orbSize = Math.round(Math.max(28, Math.min(48, Math.min(width, height) * 0.085)));
-    if (timeOfDay === 'night') {
-      ctx.fillStyle = 'rgba(226, 236, 255, 0.12)';
-      ctx.fillRect(orbX - orbSize * 0.85, orbY - orbSize * 0.85, orbSize * 1.7, orbSize * 1.7);
-      ctx.fillStyle = '#E8EEF8';
-      ctx.fillRect(orbX - orbSize * 0.5, orbY - orbSize * 0.5, orbSize, orbSize);
-      ctx.fillStyle = '#C9D5EB';
-      ctx.fillRect(orbX - orbSize * 0.25, orbY - orbSize * 0.25, orbSize * 0.25, orbSize * 0.25);
-      ctx.fillRect(orbX + orbSize * 0.1, orbY + orbSize * 0.08, orbSize * 0.22, orbSize * 0.22);
-    } else {
-      ctx.fillStyle = timeOfDay === 'sunset' ? 'rgba(255, 200, 110, 0.28)' : 'rgba(255, 245, 190, 0.34)';
-      ctx.fillRect(orbX - orbSize * 0.85, orbY - orbSize * 0.85, orbSize * 1.7, orbSize * 1.7);
-      ctx.fillStyle = timeOfDay === 'sunset' ? '#FFD166' : '#FFF3B0';
-      ctx.fillRect(orbX - orbSize * 0.5, orbY - orbSize * 0.5, orbSize, orbSize);
-      ctx.fillStyle = timeOfDay === 'sunset' ? '#FFE6A0' : '#FFFFFF';
-      ctx.fillRect(orbX - orbSize * 0.32, orbY - orbSize * 0.32, orbSize * 0.64, orbSize * 0.64);
+    // Crisp square Minecraft Sun / Moon (hidden behind heavy rainclouds)
+    if (!rainOn) {
+      const orbX = Math.round(viewW * 0.8);
+      const orbY = Math.round(timeOfDay === 'sunset' ? floorY * 0.45 : floorY * 0.16);
+      const orbSize = Math.round(Math.max(28, Math.min(44, Math.min(viewW, viewH) * 0.08)));
+      if (timeOfDay === 'night') {
+        ctx.fillStyle = '#E8EEF8';
+        ctx.fillRect(orbX - orbSize * 0.5, orbY - orbSize * 0.5, orbSize, orbSize);
+        ctx.fillStyle = '#C4CEE0';
+        ctx.fillRect(orbX - orbSize * 0.25, orbY - orbSize * 0.25, orbSize * 0.28, orbSize * 0.28);
+      } else {
+        ctx.fillStyle = timeOfDay === 'sunset' ? '#FFD166' : '#FFF7A8';
+        ctx.fillRect(orbX - orbSize * 0.5, orbY - orbSize * 0.5, orbSize, orbSize);
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillRect(orbX - orbSize * 0.32, orbY - orbSize * 0.32, orbSize * 0.64, orbSize * 0.64);
+      }
     }
 
-    const cloudFill =
-      timeOfDay === 'day'
-        ? 'rgba(255, 255, 255, 0.85)'
+    // Flat rectangular Minecraft clouds (slightly parallaxed with camX!)
+    const cloudFill = rainOn
+      ? '#8596A8'
+      : timeOfDay === 'day'
+        ? '#FFFFFF'
         : timeOfDay === 'sunset'
-          ? 'rgba(255, 214, 186, 0.7)'
-          : 'rgba(130, 154, 196, 0.3)';
-    const cloudShade =
-      timeOfDay === 'day'
-        ? 'rgba(205, 228, 250, 0.6)'
-        : timeOfDay === 'sunset'
-          ? 'rgba(218, 125, 128, 0.45)'
-          : 'rgba(70, 92, 130, 0.22)';
-
+          ? '#FFD4BA'
+          : '#324263';
     for (let i = 0; i < clouds.length; i++) {
       const c = clouds[i];
-      const cx = Math.round(c.x * (width + 240) - 120);
+      const cx = Math.round(c.x * (viewW + 220) - 110 - camX * 0.12);
       const cy = Math.round(c.y * floorY);
-      ctx.fillStyle = cloudShade;
-      for (const blk of c.blocks) {
-        ctx.fillRect(cx + blk.cx, cy + blk.cy + 4, blk.cw, blk.ch);
-      }
       ctx.fillStyle = cloudFill;
       for (const blk of c.blocks) {
         ctx.fillRect(cx + blk.cx, cy + blk.cy, blk.cw, blk.ch);
       }
     }
 
-    const hillBack = timeOfDay === 'day' ? '#95C2C8' : timeOfDay === 'sunset' ? '#6D4B63' : '#16243D';
-    const hillFront = timeOfDay === 'day' ? '#7BB08B' : timeOfDay === 'sunset' ? '#4C394F' : '#121F33';
-    this.drawBlockyHill(ctx, width, floorY, hillBack, 0.14, 16, 1.3);
-    this.drawBlockyHill(ctx, width, floorY, hillFront, 0.085, 22, 2.7);
-  }
-
-  private drawBlockyHill(
-    ctx: CanvasRenderingContext2D,
-    width: number,
-    floorY: number,
-    color: string,
-    amp: number,
-    stepPx: number,
-    phase: number
-  ): void {
-    ctx.fillStyle = color;
-    const cols = Math.ceil(width / stepPx) + 1;
+    // Crisp blocky flat distant hills
+    const hillCol = rainOn
+      ? '#49635B'
+      : timeOfDay === 'day'
+        ? '#6BA85E'
+        : timeOfDay === 'sunset'
+          ? '#4D4759'
+          : '#16263B';
+    ctx.fillStyle = hillCol;
+    const step = 24;
+    const cols = Math.ceil(viewW / step) + 2;
     for (let i = 0; i < cols; i++) {
-      const t = i / cols;
-      const wave =
-        Math.sin(t * Math.PI * 2.5 + phase) * 0.55 +
-        Math.cos(t * Math.PI * 5.2 + phase * 1.4) * 0.3 +
-        Math.sin(t * Math.PI * 9.0 + phase * 0.7) * 0.15;
-      const h = Math.max(12, Math.round(((wave * 0.5 + 0.5) * floorY * amp) / 8) * 8);
-      ctx.fillRect(i * stepPx, floorY - h, stepPx + 1, h + 2);
+      const worldCol = i + Math.floor((camX * 0.2) / step);
+      const h = Math.max(16, Math.round((Math.sin(worldCol * 0.45) * 0.5 + 0.5) * floorY * 0.1 / 12) * 12);
+      ctx.fillRect(i * step - Math.round((camX * 0.2) % step), floorY - h, step + 1, h + 2);
     }
   }
 
   private drawGround(
     ctx: CanvasRenderingContext2D,
-    width: number,
-    height: number,
+    worldW: number,
+    viewH: number,
     floorY: number,
     baseSize: number,
     timeOfDay: TimeOfDay
   ): void {
-    const grassColor = timeOfDay === 'night' ? '#366932' : timeOfDay === 'sunset' ? '#4D8E38' : '#5AA83F';
-    const grassTop = timeOfDay === 'night' ? '#498541' : timeOfDay === 'sunset' ? '#70B04E' : '#7BCB54';
-    const dirtColor = timeOfDay === 'night' ? '#4A311E' : timeOfDay === 'sunset' ? '#6B452B' : '#7A5031';
-    const deepColor = timeOfDay === 'night' ? '#342214' : timeOfDay === 'sunset' ? '#52341F' : '#5C3B22';
+    const grass = timeOfDay === 'night' ? '#36692E' : '#5AA834';
+    const grassTop = timeOfDay === 'night' ? '#49853D' : '#71C443';
+    const dirt = timeOfDay === 'night' ? '#47301E' : '#755033';
+    const deep = timeOfDay === 'night' ? '#2E1F13' : '#593B25';
 
     const tile = Math.max(12, Math.round(baseSize));
-    ctx.fillStyle = deepColor;
-    ctx.fillRect(0, floorY, width, height - floorY + 20);
+    ctx.fillStyle = deep;
+    ctx.fillRect(0, floorY, worldW, viewH - floorY + 24);
+    ctx.fillStyle = dirt;
+    ctx.fillRect(0, floorY, worldW, Math.min(viewH - floorY, tile * 2.5));
 
-    ctx.fillStyle = dirtColor;
-    ctx.fillRect(0, floorY, width, Math.min(height - floorY, tile * 2.5));
-
-    const cols = Math.ceil(width / tile) + 1;
+    const cols = Math.ceil(worldW / tile) + 1;
     for (let i = 0; i < cols; i++) {
       if (i % 2 === 0) {
-        ctx.fillStyle = 'rgba(0,0,0,0.09)';
+        ctx.fillStyle = 'rgba(0,0,0,0.08)';
         ctx.fillRect(i * tile, floorY + 8, tile, tile);
-        ctx.fillRect((i + 1) * tile, floorY + tile + 8, tile, tile);
       }
     }
 
-    ctx.fillStyle = grassColor;
-    ctx.fillRect(0, floorY, width, 10);
+    ctx.fillStyle = grass;
+    ctx.fillRect(0, floorY, worldW, 10);
     ctx.fillStyle = grassTop;
-    ctx.fillRect(0, floorY, width, 4);
-    ctx.fillStyle = 'rgba(0,0,0,0.22)';
-    ctx.fillRect(0, floorY + 10, width, 3);
+    ctx.fillRect(0, floorY, worldW, 4);
   }
 }

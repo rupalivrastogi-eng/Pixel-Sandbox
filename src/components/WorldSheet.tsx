@@ -1,4 +1,4 @@
-import { Moon, RotateCcw, Sparkles, Sun, Sunset, Trash2, Wind, X } from 'lucide-react';
+import { CloudRain, Moon, RotateCcw, Sparkles, Sun, Sunset, Trash2, Wind, X } from 'lucide-react';
 import { PRESET_LIST } from '../game/presets';
 import { MaterialId, PresetId, TimeOfDay } from '../game/types';
 import { PWAInstallButton } from './PWAInstallButton';
@@ -12,6 +12,8 @@ interface WorldSheetProps {
   onChangeTime: (tod: TimeOfDay) => void;
   gravityOn: boolean;
   onToggleGravity: () => void;
+  rainOn: boolean;
+  onToggleRain: () => void;
   onDropShower: (mat: MaterialId) => void;
   onClear: () => void;
 }
@@ -25,6 +27,8 @@ export function WorldSheet({
   onChangeTime,
   gravityOn,
   onToggleGravity,
+  rainOn,
+  onToggleRain,
   onDropShower,
   onClear,
 }: WorldSheetProps) {
@@ -65,36 +69,53 @@ export function WorldSheet({
           {/* Install app action */}
           <PWAInstallButton variant="sheet" />
 
-          {/* Sky & Gravity row */}
+          {/* Sky */}
+          <div>
+            <div className="text-xs font-semibold text-slate-500 mb-2">Sky</div>
+            <div className="grid grid-cols-3 gap-1 p-1 bg-slate-100 rounded-xl">
+              {(
+                [
+                  { id: 'day', label: 'Day', icon: Sun },
+                  { id: 'sunset', label: 'Dusk', icon: Sunset },
+                  { id: 'night', label: 'Night', icon: Moon },
+                ] as const
+              ).map(({ id, label, icon: Icon }) => {
+                const active = timeOfDay === id;
+                return (
+                  <button
+                    key={id}
+                    type="button"
+                    onClick={() => onChangeTime(id)}
+                    className={`min-h-[42px] flex items-center justify-center gap-1.5 rounded-lg text-xs font-semibold transition-all active:scale-95 ${
+                      active
+                        ? 'bg-white text-slate-900 shadow-sm'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    <Icon className="w-4 h-4 shrink-0" />
+                    {label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Weather & Physics row */}
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <div className="text-xs font-semibold text-slate-500 mb-2">Sky</div>
-              <div className="grid grid-cols-3 gap-1 p-1 bg-slate-100 rounded-xl">
-                {(
-                  [
-                    { id: 'day', label: 'Day', icon: Sun },
-                    { id: 'sunset', label: 'Dusk', icon: Sunset },
-                    { id: 'night', label: 'Night', icon: Moon },
-                  ] as const
-                ).map(({ id, label, icon: Icon }) => {
-                  const active = timeOfDay === id;
-                  return (
-                    <button
-                      key={id}
-                      type="button"
-                      onClick={() => onChangeTime(id)}
-                      className={`min-h-[42px] flex flex-col items-center justify-center rounded-lg text-[11px] font-semibold transition-all active:scale-95 ${
-                        active
-                          ? 'bg-white text-slate-900 shadow-sm'
-                          : 'text-slate-600 hover:text-slate-900'
-                      }`}
-                    >
-                      <Icon className="w-4 h-4 mb-0.5" />
-                      {label}
-                    </button>
-                  );
-                })}
-              </div>
+              <div className="text-xs font-semibold text-slate-500 mb-2">Weather</div>
+              <button
+                type="button"
+                onClick={onToggleRain}
+                className={`w-full min-h-[48px] px-3 flex items-center justify-center gap-2 rounded-xl text-sm font-semibold transition-all active:scale-95 border ${
+                  rainOn
+                    ? 'bg-sky-600 text-white border-sky-700 shadow-sm'
+                    : 'bg-slate-100 text-slate-800 border-slate-200 hover:bg-slate-200/70'
+                }`}
+              >
+                <CloudRain className="w-4 h-4 shrink-0" />
+                <span className="whitespace-nowrap">{rainOn ? 'Rain On' : 'Clear Sky'}</span>
+              </button>
             </div>
 
             <div>
@@ -102,7 +123,7 @@ export function WorldSheet({
               <button
                 type="button"
                 onClick={onToggleGravity}
-                className={`w-full min-h-[50px] px-3 flex items-center justify-center gap-2 rounded-xl text-sm font-semibold transition-all active:scale-95 border ${
+                className={`w-full min-h-[48px] px-3 flex items-center justify-center gap-2 rounded-xl text-sm font-semibold transition-all active:scale-95 border ${
                   gravityOn
                     ? 'bg-slate-100 text-slate-800 border-slate-200 hover:bg-slate-200/70'
                     : 'bg-sky-600 text-white border-sky-700 shadow-sm'
@@ -208,7 +229,7 @@ export function WorldSheet({
           </div>
 
           <div className="pt-2 text-center text-xs text-slate-400 tabular-nums">
-            Pixel Sandbox · Version 1.5
+            Pixel Sandbox · Version 2.1
           </div>
         </div>
       </div>
